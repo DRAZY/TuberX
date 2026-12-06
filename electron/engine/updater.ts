@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { resolveTool, userBinDir } from './paths'
 import { run } from './run'
+import { checkTool } from './tools'
 import { sysTool } from './systools'
 import { ENGINE_RELEASE_PREFIX, verifyEngineDownload } from './checksum'
 import { engineLog } from './log'
@@ -29,11 +30,10 @@ function unzip(zip: string, dest: string): Promise<void> {
   })
 }
 
+/** The installed yt-dlp's version: remembered while the file is unchanged, so the startup check starts nothing. */
 export async function currentEngineVersion(): Promise<string | null> {
-  const p = resolveTool('yt-dlp')
-  if (!p) return null
-  const res = await run(p, ['--version'], { timeoutMs: 90000 }).done
-  return res.stdout.trim() || null
+  const s = await checkTool('yt-dlp')
+  return s.ok ? (s.version ?? null) : null
 }
 
 export interface EngineRelease {
