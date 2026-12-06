@@ -74,6 +74,18 @@ const windowStore = new Store<{ bounds?: { x: number; y: number; width: number; 
 
 // ---- startup resilience (issue #5: "click, no reaction" on Windows) ----
 engineLog('app', `launch ${app.getVersion()} electron ${process.versions.electron} ${process.platform}-${process.arch} packaged=${app.isPackaged}`)
+const launchedAt = Date.now()
+const sinceLaunch = () => `+${((Date.now() - launchedAt) / 1000).toFixed(1)} s`
+// For the next slow-start report: a stalled main thread (the window cannot move or answer) shows up as a gap.
+{
+  let last = Date.now()
+  const tick = setInterval(() => {
+    const now = Date.now()
+    if (now - last > 1250) engineLog('app', `main thread stalled ${now - last - 250} ms (${sinceLaunch()})`)
+    last = now
+  }, 250)
+  setTimeout(() => clearInterval(tick), 60_000)
+}
 // A GPU process that died on a previous launch flips this flag; from then on the app renders in software.
 if (windowStore.get('softwareRendering')) {
   app.disableHardwareAcceleration()
@@ -117,7 +129,9 @@ function createWindow() {
     center: bounds.x === undefined,
     minWidth: MIN_BOUNDS.width,
     minHeight: MIN_BOUNDS.height,
-    show: false, // paint first, then show: no white flash, no half-drawn frame
+    // Shown at once below, not on ready-to-show: on a cold Windows launch the first paint took 10-28 s and
+    // the user saw nothing and clicked again (issue #5). The background colour matches the app, so no white flash.
+    show: false,
     backgroundColor: '#1c1c1e',
     title: 'TuberX',
     titleBarStyle: 'hidden',
@@ -139,19 +153,15 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => {
     for (const l of pendingLinks.splice(0)) send('url:incoming', l)
   })
-  // Never leave the user with a running process and no window. Show it on any failure, and after a
-  // deadline even if the renderer never signalled ready-to-show.
+  // Never leave the user with a running process and no window: it is shown as soon as it exists.
   const w = win
   const showAnyway = (why: string) => {
     if (!w || w.isDestroyed() || w.isVisible()) return
-    engineLog('app', `window shown: ${why}`)
-    // Here and not at creation: maximize() also shows the window, which would flash it before the first paint.
-    if (getSettings().startMaximized) w.maximize()
+    engineLog('app', `window shown: ${why} (${sinceLaunch()})`)
+    if (getSettings().startMaximized) w.maximize() // maximize() also shows it
     w.show()
   }
-  const deadline = setTimeout(() => showAnyway('ready-to-show never fired (10 s)'), 10_000)
-  w.once('ready-to-show', () => clearTimeout(deadline))
-  w.on('closed', () => clearTimeout(deadline))
+  w.once('ready-to-show', () => engineLog('app', `first paint (${sinceLaunch()})`))
   w.webContents.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3) return // -3: aborted by a newer navigation
     engineLog('app', `page failed to load: ${code} ${desc} ${url}`)
@@ -176,7 +186,7 @@ function createWindow() {
   } else {
     void win.loadFile(join(__dirname, '../dist/index.html'))
   }
-  win.once('ready-to-show', () => showAnyway('ready'))
+  showAnyway('created')
   const saveBounds = () => {
     if (!win || win.isMinimized() || win.isFullScreen()) return
     windowStore.set('bounds', win.getNormalBounds())
@@ -188,6 +198,7 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  engineLog('app', `ready (${sinceLaunch()})`)
   const settings = getSettings()
   if (!existsSync(settings.destination)) {
     try {
@@ -234,7 +245,8 @@ app.whenReady().then(async () => {
     })
     .catch(() => setPotReachable(false))
 
-  // Tool health + engine self-update, off the critical path
+  // Tool health + engine self-update, off the critical path. Versions are remembered while the files are
+  // unchanged, so a normal launch starts no tool here (see engine/toolCache.ts).
   void checkAllTools().then((status) => {
     send('tools:status', status)
     const missing = status.filter((s) => !s.ok && (s.name === 'yt-dlp' || s.name === 'ffmpeg'))
