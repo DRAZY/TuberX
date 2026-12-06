@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
 import { parseDeepLink } from '../shared/urls'
 import { TuberDb } from './db/database'
-import { checkAllTools } from './engine/tools'
+import { checkAllTools, holdToolStartsUntil } from './engine/tools'
 import { removeLegacySingleFileEngine, updateEngine } from './engine/updater'
 import { registerIpc, send, schedulePowerAction } from './ipc/handlers'
 import { setPotReachable } from './engine/ytdlp'
@@ -161,7 +161,17 @@ function createWindow() {
     if (getSettings().startMaximized) w.maximize() // maximize() also shows it
     w.show()
   }
-  w.once('ready-to-show', () => engineLog('app', `first paint (${sinceLaunch()})`))
+  // Tools that must be started wait for the first paint (or 10 s if it never comes).
+  holdToolStartsUntil(
+    new Promise<void>((resolve) => {
+      const fallback = setTimeout(resolve, 10_000)
+      w.once('ready-to-show', () => {
+        engineLog('app', `first paint (${sinceLaunch()})`)
+        clearTimeout(fallback)
+        resolve()
+      })
+    }),
+  )
   w.webContents.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3) return // -3: aborted by a newer navigation
     engineLog('app', `page failed to load: ${code} ${desc} ${url}`)
@@ -246,7 +256,8 @@ app.whenReady().then(async () => {
     .catch(() => setPotReachable(false))
 
   // Tool health + engine self-update, off the critical path. Versions are remembered while the files are
-  // unchanged, so a normal launch starts no tool here (see engine/toolCache.ts).
+  // unchanged, so a normal launch starts no tool here (see engine/toolCache.ts); one that must run waits
+  // for the window's first paint.
   void checkAllTools().then((status) => {
     send('tools:status', status)
     const missing = status.filter((s) => !s.ok && (s.name === 'yt-dlp' || s.name === 'ffmpeg'))
