@@ -46,6 +46,13 @@ function parseVersion(name: CheckedTool, out: string): string | undefined {
   }
 }
 
+// Starting a tool waits for this: main opens it after the window's first paint, so a check that has to run
+// (first launch, or after an update replaced a tool) never competes with drawing the window.
+let startupGate: Promise<void> = Promise.resolve()
+export function holdToolStartsUntil(gate: Promise<void>): void {
+  startupGate = gate
+}
+
 /**
  * A tool's health. Uses the remembered version when the file is unchanged since the last good check, so a
  * normal launch starts no tool at all; `fresh` always starts it.
@@ -58,6 +65,7 @@ export async function checkTool(name: CheckedTool, fresh = false): Promise<ToolS
     const version = cachedVersion(cache().get(name), before)
     if (version) return { name, path, version, ok: true }
   }
+  await startupGate
   const started = Date.now()
   try {
     const { done } = run(path, VERSION_ARGS[name], { timeoutMs: name === 'yt-dlp' ? 90000 : 15000 })
