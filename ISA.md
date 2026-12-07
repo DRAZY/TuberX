@@ -66,7 +66,7 @@ A Windows user pastes a YouTube, Vimeo, Facebook, Instagram, Dailymotion, SoundC
 | isc | type | check | threshold | tool | anchors_to |
 |---|---|---|---|---|---|
 | ISC-1 | bash | `bun run build:win` emits `release/TuberX-Setup-*-x64.exe` | file exists | bash | principal_stated_goal |
-| ISC-1.1 | bash | same build emits `release/TuberX-Portable-*-x64.exe` | file exists | bash | principal_stated_goal |
+| ISC-1.1 | bash | same build emits `release/TuberX-Portable-*-x64.zip` and its `.sha256` | file exists | bash | principal_stated_goal |
 | ISC-1.2 | bash | `bun run build:mac` emits `release/TuberX-*-arm64.dmg`, app launches | window visible | bash+screenshot | Decisions 2026-09-02 12:20 |
 | ISC-3.1 | bash | every file in `resources/bin/darwin` is arm64 (`file`) | 0 x86_64-only | bash | Decisions 2026-09-02 12:30 |
 | ISC-2 | bash | installer runs silently on Windows VM, app launches | exit 0, window visible | bash+screenshot | principal_stated_goal |
@@ -87,7 +87,7 @@ A Windows user pastes a YouTube, Vimeo, Facebook, Instagram, Dailymotion, SoundC
 | ISC-16 | bun-test | metadata parser maps `--dump-single-json` to `MediaItem` | schema valid | bun test + fixtures | Constraints |
 | ISC-17 | bun-test | format dropdown lists video qualities present in formats | 360…2160 | bun test | Vision |
 | ISC-18 | bun-test | best available quality preselected | top entry | bun test | Vision |
-| ISC-19.1 | bash | Windows download of a `|`-titled video → row done with existing path | done | manual on Windows | Decisions 2026-09-02 16:10 |
+| ISC-19.1 | bash | Windows download of a `\|`-titled video → row done with existing path | done | manual on Windows | Decisions 2026-09-02 16:10 |
 | ISC-19 | bash | downloading a YouTube URL yields playable MP4 | ffprobe ok | ffprobe | Goal |
 | ISC-20 | bash | MP3 output exists with correct duration | ±1 s | ffprobe | Goal |
 | ISC-21 | bash | M4A output keeps original bitrate (remux, no re-encode) | codec copy | ffprobe | Principles |
@@ -130,7 +130,7 @@ A Windows user pastes a YouTube, Vimeo, Facebook, Instagram, Dailymotion, SoundC
 Why: the shell is cheap and the tools are the product; bundling, updating and isolating them is what makes every other feature survive site churn.
 
 - [ ] ISC-1: `bun run build:win` produces a 64-bit NSIS installer in `release/`.
-- [ ] ISC-1.1: The same build produces a 64-bit portable `.exe` that runs without installing.
+- [ ] ISC-1.1: The same build produces a 64-bit portable `.zip` that runs without installing once extracted (a self-extracting `.exe` up to 0.3.15).
 - [x] ISC-24.2: Download-again with a different video quality produces a second file named with that quality, leaves the first intact, and repeating a format refreshes its own file (ffmpeg shows the expected resolutions).
 - [ ] ISC-24.1: A download whose ffmpeg stage produces no output for 10 minutes is killed, including ffmpeg, and the row fails with a message naming the stage.
 - [x] ISC-1.2: `bun run build:mac` produces a `.dmg` that launches on macOS and resolves a URL.
@@ -174,6 +174,7 @@ Why: users think in "1080p MP4" and "MP3", and the download must be fast and hon
 - [x] ISC-96: Subtitle languages are picked by name from a searchable checklist, not typed as codes; a base code fetches its regional and script variants ("zh" gets zh-Hans and zh-Hant) and old spellings (Hebrew "iw"), and nothing that is not a language code (including yt-dlp's "all") reaches --sub-langs.
 - [x] ISC-97: A row whose video is gone for good (private, deleted, removed, account terminated, copyright or rules takedown, HTTP 404/410) fails tagged "unavailable"; a footer button clears all such rows in one click and Download All skips them, while rows that failed for a fixable reason (geo, members-only, age, sign-in check, rate limit, network) stay. The playlist picker leaves "[Private video]" and "[Deleted video]" entries unticked, dimmed and labelled (issue #17).
 - [ ] ISC-98: A cold launch on Windows shows the window within 2 s of the "[app] launch" line: the window is shown on creation, not on first paint; a normal launch starts no tool (each version is remembered against the file's path, size and modified time); checks that must run go one at a time and are shared by every caller; engine.log records ready, window shown, first paint, each tool check's duration and any main-thread stall over 1 s in the first minute (issue #5).
+- [ ] ISC-99: The Windows portable build is a zip extracted once (`TuberX-Portable-<version>-x64.zip` plus its `.sha256`), not a self-extracting exe, so a launch reads no archive; on Andre's Windows laptop, double-click to window takes under 5 s where the 0.3.15 portable exe took about 24 s. The extracted zip updates itself in place: it is recognised by the missing NSIS uninstaller, downloads and verifies the new zip, extracts it into `.tuberx-update`, and after it exits a script copies the files over the app folder and starts TuberX again; a read-only folder falls back to the release page.
 - [ ] ISC-23: An "Apply to all" control sets the chosen format on every row and optionally on new rows.
 - [ ] ISC-24: A failed row stays in the list with the error reason and a working Retry.
 - [ ] ISC-25: The destination picker defaults to `Videos\TuberX` and remembers up to 15 custom folders.
@@ -337,6 +338,8 @@ Why: a downloader lives next to the browser; sending a page with one shortcut an
 - 2026-11-03: Audio language picker (issue #13). The reporter assumed Settings > Language chose the audio track; it only sets the interface language. yt-dlp reports a `language` per audio format, and the original track carries a positive `language_preference`. Decisions: (1) the pick is per row, stored in the `audio_language` queue column, with unset meaning the site's default track; (2) every selector alternative is filtered, so a missing language fails with "Requested format is not available" and never saves the wrong language; (3) `bv*` becomes `bv` under a language filter, because a muxed `bv*` makes yt-dlp drop the requested audio from the merge; (4) a dub's format id is `<id>@<code>` and its file name always carries the code, so languages never overwrite each other; (5) codes are checked against a strict pattern before reaching a selector or file name. Gate cases added: French video, Chinese M4A, and the default track of the same dubbed video.
 
 - 2026-11-03: Errno 13 on new videos (issue #14). yt-dlp test-downloads formats flagged `__needs_testing`, such as HLS on a YouTube video under two days old, and creates the test file in its temp path. With no `-P`, Windows resolves that path to `.`, the working folder, which is Program Files for an installed app, and the error fails the whole fetch. Downloads were safe because they set `-P`; metadata fetches did not. Fix: `-P temp:<userData>/tmp` in commonArgs, so every run has it; a later `-P temp:` still overrides it. The Mac app cannot hit this path, because `sanitize_path` only returns `.` there with `--windows-filenames`, so no gate case can catch it; a unit test guards the argument instead.
+
+- 2026-12-06: Portable becomes a zip (0.3.16), reversing the 2026-09-02 17:10 decision at Andre's word ("If the fix is to zip up the portable version, I'm okay with that"). Andre's 0.3.15 portable on his Windows laptop took about 24 s from double-click to window, yet engine.log showed the window at +0.2 to +0.4 s after `[app] launch`: the time is spent before Electron starts, in the electron-builder portable stub, which extracts the whole app (678 files, 739 MB in the 0.3.16 build) into TEMP on every run under a Defender scan. Deemix Remastered uses the same stub but carries no bundled tools (109 MB), so it is not noticed there. GravuTrad's #5 log reads `install mode: installer` on all 18 launches that record a mode, so #5 is the in-app cost ISC-98 covers, not this. GravuTrad's fork draft (PR 4 there) made the zip update by hand only; here the zip keeps in-place updates (ISC-99). The exe cannot be overwritten while it runs, so a cmd script started detached waits for TuberX's process to exit (up to 120 s), robocopies the extracted version over the app folder (add and overwrite, never delete), and starts TuberX; paths are passed as arguments, never written into the script. The 0.3.15 portable exe has no zip path in its updater and will report the release has no portable download, so its users switch by hand once; the release notes say so.
 
 ## Learning
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { installMode, isDeveloperIdSigned, parkedExePath, portableAssets, verifyReleaseFile, RELEASE_DOWNLOAD_PREFIX } from '../electron/updatePlan'
+import { installMode, isDeveloperIdSigned, isExtractedZip, parkedExePath, portableAssets, robocopySucceeded, verifyReleaseFile, zipApplyCommandLine, RELEASE_DOWNLOAD_PREFIX, UNINSTALLER, ZIP_APPLY_SCRIPT } from '../electron/updatePlan'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { toolEntitlements } = require('../scripts/mac-sign.cjs') as { toolEntitlements: (app: string, file: string) => string | null }
 
@@ -30,6 +30,11 @@ describe('install mode', () => {
     expect(installMode({ platform: 'win32', packaged: true })).toEqual({ kind: 'installer' })
     expect(installMode({ platform: 'win32', packaged: true, portableExe: 'D:\\TuberX.exe', portableDirWritable: true })).toEqual({ kind: 'portable' })
     expect(installMode({ platform: 'win32', packaged: true, portableExe: 'D:\\TuberX.exe', portableDirWritable: false })).toEqual({ kind: 'manual', reason: 'readonly' })
+  })
+  test('Windows portable zip: in place only when its folder is writable; the self-extracting exe still wins', () => {
+    expect(installMode({ platform: 'win32', packaged: true, zipDir: 'D:\\Apps\\TuberX', zipDirWritable: true })).toEqual({ kind: 'zip' })
+    expect(installMode({ platform: 'win32', packaged: true, zipDir: 'C:\\Program Files\\TuberX', zipDirWritable: false })).toEqual({ kind: 'manual', reason: 'readonly' })
+    expect(installMode({ platform: 'win32', packaged: true, portableExe: 'D:\\TuberX.exe', portableDirWritable: true, zipDir: 'C:\\x', zipDirWritable: true })).toEqual({ kind: 'portable' })
   })
   test('dev runs and other platforms never install in place', () => {
     expect(installMode({ platform: 'darwin', packaged: false, developerIdSigned: true })).toEqual({ kind: 'manual', reason: 'dev' })
@@ -105,5 +110,43 @@ describe('mac-sign hook: per-tool entitlements', () => {
     expect(toolEntitlements(appPath, appPath)).toBeNull()
     expect(toolEntitlements(appPath, join(appPath, 'Contents', 'Frameworks', 'TuberX Helper (Renderer).app'))).toBeNull()
     expect(toolEntitlements(appPath, res('app.asar'))).toBeNull()
+  })
+})
+
+describe('portable zip self-update (0.3.16 on)', () => {
+  test('an install folder with the NSIS uninstaller is the installer build, one without is the extracted zip', () => {
+    const installed = new Set([`C:\\Users\\a\\AppData\\Local\\Programs\\TuberX\\${UNINSTALLER}`])
+    expect(isExtractedZip('C:\\Users\\a\\AppData\\Local\\Programs\\TuberX', (p) => installed.has(p))).toBe(false)
+    expect(isExtractedZip('C:\\Users\\a\\AppData\\Local\\Programs\\TuberX\\', (p) => installed.has(p))).toBe(false)
+    expect(isExtractedZip('D:\\Apps\\TuberX', (p) => installed.has(p))).toBe(true)
+  })
+  test('picks the portable zip and its .sha256, never the Mac zip or the installer', () => {
+    const assets = [
+      asset('TuberX-Setup-0.4.0-x64.exe'),
+      asset('TuberX-0.4.0-arm64-mac.zip'),
+      asset('TuberX-Portable-0.4.0-x64.zip'),
+      asset('TuberX-Portable-0.4.0-x64.zip.sha256'),
+    ]
+    const r = portableAssets(assets, 'x64', 'zip')
+    expect(r?.exe.name).toBe('TuberX-Portable-0.4.0-x64.zip')
+    expect(r?.sums?.name).toBe('TuberX-Portable-0.4.0-x64.zip.sha256')
+    expect(portableAssets(assets, 'x64', 'exe')).toBeNull()
+  })
+  test('the apply script takes every path as an argument and uses absolute system tools', () => {
+    expect(ZIP_APPLY_SCRIPT).toContain('\r\n')
+    expect(ZIP_APPLY_SCRIPT).toContain('DisableDelayedExpansion')
+    for (const tool of ['tasklist.exe', 'find.exe', 'timeout.exe', 'robocopy.exe']) expect(ZIP_APPLY_SCRIPT).toContain(`%SystemRoot%\\System32\\${tool}`)
+    expect(ZIP_APPLY_SCRIPT).toContain('"%~2" "%~3"')
+    expect(ZIP_APPLY_SCRIPT).not.toMatch(/\/(MIR|PURGE|MOV|MOVE)\b/i) // never deletes from the app folder
+    expect(ZIP_APPLY_SCRIPT).toContain('start "" "%~3\\TuberX.exe"')
+  })
+  test('the cmd line keeps each path whole inside /s /c quoting', () => {
+    const line = zipApplyCommandLine('D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd', 4242, 'D:\\My Apps\\TuberX\\.tuberx-update\\app', 'D:\\My Apps\\TuberX', 'D:\\a&b %x%\\apply.log')
+    expect(line).toBe('/d /s /c ""D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd" 4242 "D:\\My Apps\\TuberX\\.tuberx-update\\app" "D:\\My Apps\\TuberX" "D:\\a&b %x%\\apply.log""')
+    expect(zipApplyCommandLine('a"b', 1, 'c', 'd', 'e')).toBe('/d /s /c ""ab" 1 "c" "d" "e""')
+  })
+  test('robocopy 0-7 finished, 8 and above failed', () => {
+    for (const c of [0, 1, 2, 3, 7]) expect(robocopySucceeded(c)).toBe(true)
+    for (const c of [8, 16, -1, Number.NaN]) expect(robocopySucceeded(c)).toBe(false)
   })
 })

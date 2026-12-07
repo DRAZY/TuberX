@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DRAZY/TuberX/releases/latest"><strong>Download the latest release</strong></a> · Windows installer · Windows portable exe · macOS dmg
+  <a href="https://github.com/DRAZY/TuberX/releases/latest"><strong>Download the latest release</strong></a> · Windows installer · Windows portable zip · macOS dmg
 </p>
 
 ---
@@ -81,7 +81,7 @@ TuberX sends every `http(s)` link to the bundled [yt-dlp](https://github.com/yt-
 
 ## Install
 
-- **Windows 10/11 (x64):** run `TuberX-Setup-<version>-x64.exe`, or use `TuberX-Portable-<version>-x64.exe` with no install. The portable build is self-extracting, so allow it a moment on launch while it expands. Both keep settings, history and logs in `%APPDATA%\TuberX`.
+- **Windows 10/11 (x64):** run `TuberX-Setup-<version>-x64.exe`, or use `TuberX-Portable-<version>-x64.zip` with no install: extract the whole zip once into a folder you can write to (Desktop, Documents, a USB drive) and run `TuberX.exe` from there. Up to 0.3.15 the portable build was a self-extracting `.exe` that expanded the whole app (about 740 MB, under a Defender scan) on every launch, which could take 20 seconds or more; the zip pays that cost once. Both keep settings, history and logs in `%APPDATA%\TuberX`.
 - **macOS 13 or newer (Apple silicon):** open the `.dmg` and drag TuberX to Applications.
 
 The Mac app is signed with a Developer ID certificate and notarized by Apple, so it opens like any other app with no security prompt.
@@ -93,7 +93,7 @@ TuberX checks GitHub Releases for a new version 15 seconds after it opens and th
 Install downloads the new version with a progress bar, checks it, and restarts TuberX into it. If downloads are running, it waits and offers **Restart to install** instead of interrupting them.
 
 - **Windows installer:** the new installer runs silently and starts the new version.
-- **Windows portable:** TuberX downloads the new exe and refuses it unless its SHA-256 matches the digest GitHub recorded for the file and the `.sha256` published beside it. It then puts the new exe in place of the old one (same file name, so shortcuts keep working) and starts it. The old copy is deleted on the next start. If the exe sits in a folder TuberX cannot write to, it opens the release page instead.
+- **Windows portable zip:** TuberX downloads the new zip and refuses it unless its SHA-256 matches the digest GitHub recorded for the file and the `.sha256` published beside it. It extracts it into a `.tuberx-update` folder inside its own folder and closes; a short script waits for it to exit, copies the new files over the old ones and starts TuberX again. The next start records the result in engine.log and removes the folder. If TuberX sits in a folder it cannot write to, it opens the release page instead. The self-extracting portable `.exe` of 0.3.15 and earlier cannot update itself to the zip: download the zip once by hand.
 - **macOS:** the update is the signed `.zip` from the release. macOS itself checks that it carries the same developer signature before swapping it in.
 
 If an in-place install fails, TuberX says why, keeps running, and offers the release page.
@@ -163,13 +163,13 @@ bun run dev                          # Vite + Electron
 bun test                             # unit tests
 bun scripts/site-check.ts           # resolve one public URL per supported site
 bun scripts/release-gate.ts         # 17 end-to-end downloads through the dev app, asserted with ffmpeg, temp files removed after (TUBERX_CDP=1 bun run dev first)
-bun run build:win                    # Windows installer + portable exe
+bun run build:win                    # Windows installer + portable zip
 bun run build:mac                    # macOS arm64 dmg + zip
 ```
 
 macOS builds also need `bash scripts/build-aria2-mac.sh` once, because no static arm64 aria2c is published upstream.
 
-`build:mac` signs with the `Developer ID Application` certificate in the login keychain and notarizes the app and the dmg through the notarytool keychain profile named in `APPLE_KEYCHAIN_PROFILE` (`strata-notary` in the script; create one with `xcrun notarytool store-credentials`). No password is stored in the repo. The bundled tools are signed with hardened runtime and only the entitlements they need (`scripts/mac-sign.cjs`, `build/entitlements.mac.*.plist`): Deno gets `allow-jit` for V8, everything else gets none. A release needs `latest-mac.yml`, the `-mac.zip` and its `.blockmap` uploaded beside the dmg for in-app updates, and the Windows release needs `latest.yml` and the portable exe's `.sha256`.
+`build:mac` signs with the `Developer ID Application` certificate in the login keychain and notarizes the app and the dmg through the notarytool keychain profile named in `APPLE_KEYCHAIN_PROFILE` (`strata-notary` in the script; create one with `xcrun notarytool store-credentials`). No password is stored in the repo. The bundled tools are signed with hardened runtime and only the entitlements they need (`scripts/mac-sign.cjs`, `build/entitlements.mac.*.plist`): Deno gets `allow-jit` for V8, everything else gets none. A release needs `latest-mac.yml`, the `-mac.zip` and its `.blockmap` uploaded beside the dmg for in-app updates, and the Windows release needs `latest.yml` and the portable zip's `.sha256`.
 
 Architecture in short: Electron + Vue 3 + Pinia + Tailwind, bundled by Vite and electron-builder. The engine is a set of external processes under `resources/bin/<platform>/` (`yt-dlp` onedir, `ffmpeg`, `aria2c`, `deno`) driven over stdout by the main process; the renderer never touches the file system or spawns anything. State is a SQLite database (node:sqlite) plus an electron-store settings file; secrets go through Electron's safeStorage.
 

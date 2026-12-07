@@ -1,7 +1,7 @@
 import { app, autoUpdater as nativeUpdater, powerMonitor, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { UPDATE_CHECK_MS, type UpdateStatus } from '../shared/types'
 import { getSettings } from './settings'
@@ -10,7 +10,21 @@ import { engineLog } from './queue/manager'
 import { tm } from './i18n'
 import { run } from './engine/run'
 import { sysTool } from './engine/systools'
-import { installMode, isDeveloperIdSigned, parkedExePath, portableAssets, verifyReleaseFile, type InstallMode, type ReleaseAsset } from './updatePlan'
+import { spawn } from 'node:child_process'
+import {
+  installMode,
+  isDeveloperIdSigned,
+  isExtractedZip,
+  parkedExePath,
+  portableAssets,
+  robocopySucceeded,
+  verifyReleaseFile,
+  ZIP_APPLY_SCRIPT,
+  ZIP_UPDATE_DIR,
+  zipApplyCommandLine,
+  type InstallMode,
+  type ReleaseAsset,
+} from './updatePlan'
 
 /**
  * App updates. The source of truth is GitHub Releases (DRAZY/TuberX): a check 15 s after every launch, then
@@ -24,9 +38,12 @@ import { installMode, isDeveloperIdSigned, parkedExePath, portableAssets, verify
  * - Windows installer build: electron-updater fetches the NSIS installer and runs it silently, then relaunches.
  * - macOS, Developer ID build: electron-updater fetches the zip (latest-mac.yml), Squirrel.Mac verifies it
  *   against this app's code signature, swaps the bundle and relaunches.
- * - Windows portable exe: TuberX fetches the new exe, checks its SHA-256 against GitHub's asset digest and the
- *   release's .sha256, renames the running exe aside (Windows allows that), moves the new one into its place
- *   and relaunches it; the parked old exe is deleted on the next start.
+ * - Windows portable zip (0.3.16 on): TuberX fetches the new zip, checks its SHA-256 the same way, extracts it
+ *   into .tuberx-update in its own folder, then quits; a small script waits for it to exit, copies the new
+ *   files over the app folder and starts TuberX again. The next start logs the result and removes the folder.
+ * - Windows portable exe (up to 0.3.15): TuberX fetches the new exe, checks its SHA-256 against GitHub's asset
+ *   digest and the release's .sha256, renames the running exe aside (Windows allows that), moves the new one
+ *   into its place and relaunches it; the parked old exe is deleted on the next start.
  * - Otherwise "Get the update" opens the release page: ad-hoc-signed Mac builds (Squirrel.Mac cannot accept a
  *   differently signed update, so the move to the Developer ID build is a one-time manual download), a portable
  *   exe in a folder TuberX cannot write to, and any in-place install that failed.
@@ -50,6 +67,8 @@ let isBusy: () => boolean = () => false
 let modePromise: Promise<InstallMode> | undefined
 
 const portableExe = process.platform === 'win32' ? process.env.PORTABLE_EXECUTABLE_FILE : undefined
+/** The extracted portable zip's folder (0.3.16 on): a packaged Windows build with no NSIS uninstaller beside it. */
+const zipDir = process.platform === 'win32' && app.isPackaged && !portableExe && isExtractedZip(dirname(process.execPath), existsSync) ? dirname(process.execPath) : undefined
 
 /** main.ts tells us whether downloads are running, so a finished update never cuts one off. */
 export function setUpdateBusyCheck(fn: () => boolean): void {
@@ -88,6 +107,8 @@ export function updateInstallMode(): Promise<InstallMode> {
       portableExe,
       developerIdSigned: process.platform === 'darwin' && app.isPackaged ? await macDeveloperIdSigned() : undefined,
       portableDirWritable: portableExe ? dirWritable(dirname(portableExe)) : undefined,
+      zipDir,
+      zipDirWritable: zipDir ? dirWritable(zipDir) : undefined,
     })
     engineLog('update', `install mode: ${mode.kind}${mode.kind === 'manual' ? ` (${mode.reason})` : ''}`)
     return mode
@@ -170,6 +191,7 @@ export async function installUpdate(): Promise<void> {
   set({ state: 'downloading', progress: 0, error: undefined })
   try {
     if (mode.kind === 'portable') await downloadPortable()
+    else if (mode.kind === 'zip') await downloadZip()
     else await downloadWithUpdater()
   } catch (e) {
     failInPlace(e as Error)
@@ -250,8 +272,16 @@ async function downloadPortable(): Promise<void> {
   const { exe: asset, sums } = found
   const version = status.latest ?? ''
   const staging = join(dirname(exe), `.${asset.name}.download`)
+  await downloadVerified(asset, sums, staging, 'portable')
+  pendingRestart = () => swapPortableAndRelaunch(exe, staging)
+  downloaded(version)
+}
+
+/** Stream a release file to `dest` with progress; keep it only when its SHA-256 matches what the release states. */
+async function downloadVerified(asset: ReleaseAsset, sums: ReleaseAsset | null, dest: string, tag: string): Promise<void> {
+  const staging = dest
   rmSync(staging, { force: true })
-  engineLog('update', `portable: downloading ${asset.name}`)
+  engineLog('update', `${tag}: downloading ${asset.name}`)
   const sumsText = sums ? await (await fetchOk(sums.browser_download_url)).text() : null
   const res = await fetchOk(asset.browser_download_url)
   const total = Number(res.headers.get('content-length')) || asset.size || 0
@@ -272,14 +302,66 @@ async function downloadPortable(): Promise<void> {
     }
     await new Promise<void>((ok, fail) => out.end((err?: Error | null) => (err ? fail(err) : ok())))
     const sha = verifyReleaseFile(hash.digest('hex'), asset.name, sumsText, asset.digest)
-    engineLog('update', `portable: ${asset.name} verified, sha256 ${sha}`)
+    engineLog('update', `${tag}: ${asset.name} verified, sha256 ${sha}`)
   } catch (e) {
     out.destroy()
     rmSync(staging, { force: true })
     throw e
   }
-  pendingRestart = () => swapPortableAndRelaunch(exe, staging)
+}
+
+// ---- Windows portable zip self-update (0.3.16 on) ----
+
+/**
+ * Download and verify the new portable zip, extract it inside the app folder, and arm the restart: TuberX
+ * cannot overwrite its own running files, so a short script copies the new version over once TuberX exits.
+ */
+async function downloadZip(): Promise<void> {
+  const dir = zipDir as string
+  const found = portableAssets(latestAssets, 'x64', 'zip')
+  if (!found) throw new Error(tm('update.noPortableAsset'))
+  const { exe: asset, sums } = found
+  const version = status.latest ?? ''
+  const work = join(dir, ZIP_UPDATE_DIR)
+  rmSync(work, { recursive: true, force: true })
+  mkdirSync(work, { recursive: true })
+  const zip = join(work, asset.name)
+  await downloadVerified(asset, sums, zip, 'zip')
+  const extracted = join(work, 'app')
+  mkdirSync(extracted)
+  // bsdtar ships with Windows 10 and later and reads zip files (the engine updater uses it the same way).
+  const r = await run(sysTool('tar'), ['-xf', zip, '-C', extracted], { timeoutMs: 10 * 60_000 }).done
+  rmSync(zip, { force: true })
+  if (r.code !== 0) throw new Error(`could not extract ${asset.name} (tar exited ${r.code ?? '?'})`)
+  if (!existsSync(join(extracted, 'TuberX.exe')) || !existsSync(join(extracted, 'resources', 'app.asar'))) {
+    throw new Error(`${asset.name} does not contain TuberX.exe and resources\\app.asar; update not installed`)
+  }
+  engineLog('update', `zip: ${asset.name} extracted to ${extracted}`)
+  pendingRestart = () => applyZipAndRelaunch(dir, work, extracted)
   downloaded(version)
+}
+
+function applyZipAndRelaunch(dir: string, work: string, extracted: string): void {
+  const script = join(work, 'apply.cmd')
+  const log = join(work, 'apply.log')
+  try {
+    writeFileSync(script, ZIP_APPLY_SCRIPT)
+    const child = spawn(process.env.ComSpec || join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), [zipApplyCommandLine(script, process.pid, extracted, dir, log)], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      cwd: work,
+    })
+    child.unref()
+  } catch (e) {
+    pendingRestart = undefined
+    rmSync(work, { recursive: true, force: true })
+    failInPlace(e as Error)
+    return
+  }
+  engineLog('update', `zip: copying ${extracted} over ${dir} once TuberX exits, then relaunching`)
+  app.quit()
 }
 
 async function fetchOk(url: string): Promise<Response> {
@@ -312,6 +394,7 @@ function swapPortableAndRelaunch(exe: string, staging: string): void {
 
 /** Portable build: delete the exe parked by the last self-update and any half-finished download. */
 export function cleanupPortableUpdate(): void {
+  if (zipDir) return cleanupZipUpdate(zipDir)
   if (!portableExe) return
   const parked = parkedExePath(portableExe)
   const attempt = (left: number) => {
@@ -321,6 +404,31 @@ export function cleanupPortableUpdate(): void {
       engineLog('update', `portable: removed ${parked}`)
     } catch {
       // the old launcher can hold its file for a few seconds after the relaunch
+      if (left > 0) setTimeout(() => attempt(left - 1), 10_000)
+    }
+  }
+  attempt(6)
+}
+
+/** Portable zip: record how the last update's copy went, then delete its working folder. */
+function cleanupZipUpdate(dir: string): void {
+  const work = join(dir, ZIP_UPDATE_DIR)
+  if (!existsSync(work)) return
+  try {
+    const log = join(work, 'apply.log')
+    if (existsSync(log)) {
+      const line = readFileSync(log, 'utf8').trim()
+      const code = Number(line.match(/robocopy exit (\d+)/)?.[1] ?? NaN)
+      engineLog('update', `zip: last update ${robocopySucceeded(code) ? 'applied' : 'did not copy cleanly'} (${line}); running ${app.getVersion()}`)
+    }
+  } catch {
+    /* the log is informational */
+  }
+  const attempt = (left: number) => {
+    try {
+      rmSync(work, { recursive: true, force: true })
+    } catch {
+      // the apply script can still be finishing for a moment after it starts TuberX
       if (left > 0) setTimeout(() => attempt(left - 1), 10_000)
     }
   }
