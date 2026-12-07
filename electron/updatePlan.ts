@@ -11,11 +11,13 @@ export const TEAM_ID = 'W966GFT83K'
  * How an update gets onto this machine.
  * - installer: Windows NSIS build; electron-updater downloads and runs the installer silently, then relaunches.
  * - mac: Developer-ID-signed Mac build; electron-updater + Squirrel.Mac swap the bundle and relaunch.
- * - portable: Windows portable exe in a writable folder; TuberX downloads, verifies and swaps the exe itself.
+ * - portable: Windows self-extracting portable exe (0.3.15 and earlier) in a writable folder; TuberX swaps the exe.
+ * - zip: Windows portable zip, extracted once into a writable folder; TuberX downloads and verifies the new zip,
+ *   extracts it beside the app, and a small script copies it over the app folder once TuberX has exited.
  * - manual: open the release page; `reason` says why, so the UI can explain it.
  */
 export type InstallMode =
-  | { kind: 'installer' | 'mac' | 'portable' }
+  | { kind: 'installer' | 'mac' | 'portable' | 'zip' }
   | { kind: 'manual'; reason: ManualReason }
 export type ManualReason = 'unsigned' | 'readonly' | 'dev' | 'unsupported'
 
@@ -24,6 +26,10 @@ export interface InstallEnv {
   packaged: boolean
   /** Windows portable: the exe the user started (PORTABLE_EXECUTABLE_FILE), else undefined. */
   portableExe?: string
+  /** Windows portable zip: the folder holding TuberX.exe, when the build was not installed by the NSIS installer. */
+  zipDir?: string
+  /** Windows portable zip: can TuberX write to its own folder? */
+  zipDirWritable?: boolean
   /** macOS: is the running bundle signed with our Developer ID? */
   developerIdSigned?: boolean
   /** Windows portable: can TuberX write next to its exe? */
@@ -33,8 +39,9 @@ export interface InstallEnv {
 export function installMode(env: InstallEnv): InstallMode {
   if (!env.packaged) return { kind: 'manual', reason: 'dev' }
   if (env.platform === 'win32') {
-    if (!env.portableExe) return { kind: 'installer' }
-    return env.portableDirWritable ? { kind: 'portable' } : { kind: 'manual', reason: 'readonly' }
+    if (env.portableExe) return env.portableDirWritable ? { kind: 'portable' } : { kind: 'manual', reason: 'readonly' }
+    if (env.zipDir) return env.zipDirWritable ? { kind: 'zip' } : { kind: 'manual', reason: 'readonly' }
+    return { kind: 'installer' }
   }
   if (env.platform === 'darwin') {
     // Squirrel.Mac installs an update only when it satisfies the running app's designated requirement. An ad-hoc
@@ -66,9 +73,18 @@ export interface ReleaseAsset {
 /** Releases are published from github.com/DRAZY/TuberX only; anything else is refused before download. */
 export const RELEASE_DOWNLOAD_PREFIX = 'https://github.com/DRAZY/TuberX/releases/download/'
 
-/** The portable exe in a release (TuberX-Portable-<version>-x64.exe) and its optional .sha256 companion. */
-export function portableAssets(assets: ReleaseAsset[], arch = 'x64'): { exe: ReleaseAsset; sums: ReleaseAsset | null } | null {
-  const exe = assets.find((a) => new RegExp(`^TuberX-Portable-[\\w.-]+-${arch}\\.exe$`).test(a.name))
+/**
+ * The NSIS installer leaves its uninstaller beside TuberX.exe; the portable zip has none. So a packaged Windows
+ * build without one, and not started by the self-extracting launcher, is the extracted zip.
+ */
+export const UNINSTALLER = 'Uninstall TuberX.exe'
+export function isExtractedZip(exeDir: string, exists: (p: string) => boolean): boolean {
+  return !exists(`${exeDir.replace(/[\\/]+$/, '')}\\${UNINSTALLER}`)
+}
+
+/** A portable download in a release (TuberX-Portable-<version>-x64.zip, or .exe up to 0.3.15) and its .sha256. */
+export function portableAssets(assets: ReleaseAsset[], arch = 'x64', ext: 'exe' | 'zip' = 'exe'): { exe: ReleaseAsset; sums: ReleaseAsset | null } | null {
+  const exe = assets.find((a) => new RegExp(`^TuberX-Portable-[\\w.-]+-${arch}\\.${ext}$`).test(a.name))
   if (!exe || !exe.browser_download_url.startsWith(RELEASE_DOWNLOAD_PREFIX)) return null
   const sums = assets.find((a) => a.name === `${exe.name}.sha256` && a.browser_download_url.startsWith(RELEASE_DOWNLOAD_PREFIX)) ?? null
   return { exe, sums }
@@ -92,4 +108,45 @@ export function verifyReleaseFile(actualSha256: string, fileName: string, sumsTe
 /** Where the portable exe being replaced is parked until the next start deletes it. */
 export function parkedExePath(exe: string): string {
   return `${exe}.old`
+}
+
+/** The portable zip's working folder inside the app folder: download, extracted copy, apply script and its log. */
+export const ZIP_UPDATE_DIR = '.tuberx-update'
+
+/**
+ * Applies a downloaded portable zip once TuberX has exited. Arguments: %1 TuberX's process id, %2 the extracted
+ * new version, %3 the app folder, %4 a log the next start copies into engine.log. Paths arrive as arguments and
+ * never as script text, so a folder name containing % or & is not read as batch syntax. It waits up to two
+ * minutes for the process to go, then robocopy retries any file still held; robocopy adds and overwrites and
+ * never deletes anything in the app folder. TuberX is started again whatever the copy reports.
+ */
+export const ZIP_APPLY_SCRIPT = [
+  '@echo off',
+  'setlocal DisableDelayedExpansion',
+  'set /a tries=0',
+  ':wait',
+  '"%SystemRoot%\\System32\\tasklist.exe" /FI "PID eq %~1" /NH 2>NUL | "%SystemRoot%\\System32\\find.exe" " %~1 " >NUL',
+  'if errorlevel 1 goto copy',
+  'set /a tries+=1',
+  'if %tries% GEQ 120 goto copy',
+  '"%SystemRoot%\\System32\\timeout.exe" /t 1 /nobreak >NUL',
+  'goto wait',
+  ':copy',
+  '"%SystemRoot%\\System32\\robocopy.exe" "%~2" "%~3" /E /IS /IT /R:20 /W:1 /NP /NFL /NDL /NJH /NJS >NUL',
+  'set rc=%ERRORLEVEL%',
+  '>"%~4" echo robocopy exit %rc% after waiting %tries% s',
+  'start "" "%~3\\TuberX.exe"',
+  'exit /b 0',
+  '',
+].join('\r\n')
+
+/** robocopy exit codes 0-7 mean the copy finished (with or without changes); 8 and above mean files failed. */
+export function robocopySucceeded(code: number): boolean {
+  return Number.isInteger(code) && code >= 0 && code < 8
+}
+
+/** cmd.exe arguments for ZIP_APPLY_SCRIPT, passed verbatim: /s strips only the outer quote pair. */
+export function zipApplyCommandLine(script: string, pid: number, from: string, to: string, log: string): string {
+  const q = (s: string) => `"${s.replace(/"/g, '')}"`
+  return `/d /s /c "${q(script)} ${pid} ${q(from)} ${q(to)} ${q(log)}"`
 }

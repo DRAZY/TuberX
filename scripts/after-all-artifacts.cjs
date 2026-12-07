@@ -6,8 +6,8 @@
  *   on first open. Uses the notarytool keychain profile in APPLE_KEYCHAIN_PROFILE (no password in any file).
  *   The dmg is left out of latest-mac.yml (dmg.writeUpdateInfo: false): in-app updates use the zip, and the
  *   staple changes the dmg's bytes after electron-builder would have hashed it.
- * - Windows portable .exe: write <exe>.sha256 (`<hex>  <name>`), which the portable build's self-update checks
- *   alongside GitHub's own asset digest before it swaps the new exe in.
+ * - Windows portable .zip (.exe up to 0.3.15): write <file>.sha256 (`<hex>  <name>`), which the portable self-update checks
+ *   alongside GitHub's own asset digest before it installs the new version.
  */
 const { createHash } = require('node:crypto')
 const { createReadStream, writeFileSync } = require('node:fs')
@@ -35,7 +35,7 @@ module.exports = async function afterAllArtifactBuild(result) {
       // notarytool exits 0 even when Apple answers "Invalid"; stapling fails in that case, which fails the build.
       execFileSync('xcrun', ['stapler', 'staple', file], { stdio: 'inherit' })
       execFileSync('xcrun', ['stapler', 'validate', file], { stdio: 'inherit' })
-    } else if (/-Portable-.*\.exe$/.test(basename(file))) {
+    } else if (/-Portable-.*\.(exe|zip)$/.test(basename(file))) {
       const out = `${file}.sha256`
       writeFileSync(out, `${await sha256File(file)}  ${basename(file)}\n`)
       console.log(`  • wrote ${basename(out)}`)

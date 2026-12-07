@@ -1,7 +1,7 @@
 {
   "name": "tuberx",
   "productName": "TuberX",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "description": "TuberX — paste a link, get the media. A fast, standalone video and audio downloader for Windows and Apple-silicon Macs, powered by a self-updating yt-dlp.",
   "author": "Andre Hall",
   "license": "MIT",
@@ -77,7 +77,7 @@
           ]
         },
         {
-          "target": "portable",
+          "target": "zip",
           "arch": [
             "x64"
           ]
@@ -114,7 +114,8 @@
             "**/*"
           ]
         }
-      ]
+      ],
+      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}"
     },
     "nsis": {
       "artifactName": "${productName}-Setup-${version}-${arch}.${ext}",
@@ -183,9 +184,6 @@
       "sign": true,
       "writeUpdateInfo": false
     },
-    "npmRebuild": false,
-    "portable": {
-      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}"
-    }
+    "npmRebuild": false
   }
 }
