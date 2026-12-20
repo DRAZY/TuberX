@@ -449,6 +449,7 @@ export const it: MessageTable = {
   'row.networkSettings': 'Impostazioni di rete',
   'error.needsLogin': '{msg}. Questo video richiede un accesso: Impostazioni › Rete › Cookie dal browser',
   'error.loginHint': '{msg}. Se continua, Impostazioni › Rete offre le opzioni sui cookie',
+  'error.mayNeedLogin': '{msg}. YouTube non indica il motivo; alcuni video si caricano solo con un accesso: Impostazioni › Rete › Cookie dal browser',
   'error.geo': '{msg} — prova un proxy in Impostazioni → Rete',
   'error.unsupported': 'Questo sito o tipo di link non è supportato',
   'error.drm': 'Questo video è protetto da DRM dal sito e non può essere scaricato',

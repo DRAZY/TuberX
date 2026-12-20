@@ -449,6 +449,7 @@ export const fr: MessageTable = {
   'row.networkSettings': 'Réglages réseau',
   'error.needsLogin': '{msg}. Cette vidéo nécessite une connexion : Réglages › Réseau › Cookies du navigateur',
   'error.loginHint': '{msg}. Si cela persiste, Réglages › Réseau propose des options de cookies',
+  'error.mayNeedLogin': '{msg}. YouTube ne donne pas de raison ; certaines vidéos ne se chargent qu’avec une connexion : Réglages › Réseau › Cookies du navigateur',
   'error.geo': '{msg} — essayez un proxy dans Réglages → Réseau',
   'error.unsupported': 'Ce site ou ce type de lien n’est pas pris en charge',
   'error.drm': 'Cette vidéo est protégée par DRM par le site et ne peut pas être téléchargée',

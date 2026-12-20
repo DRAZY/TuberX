@@ -449,6 +449,7 @@ export const ja: MessageTable = {
   'row.networkSettings': 'ネットワーク設定',
   'error.needsLogin': '{msg}。この動画にはログインが必要です: 設定 › ネットワーク › ブラウザの Cookie',
   'error.loginHint': '{msg}。続く場合は設定 › ネットワークに Cookie オプションがあります',
+  'error.mayNeedLogin': '{msg}。YouTube は理由を示していません。ログインしないと読み込めない動画もあります: 設定 › ネットワーク › ブラウザの Cookie',
   'error.geo': '{msg} — 設定 → ネットワークでプロキシを試してください',
   'error.unsupported': 'このサイトまたはリンクの種類には対応していません',
   'error.drm': 'この動画はサイトによって DRM 保護されており、ダウンロードできません',

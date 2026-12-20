@@ -449,6 +449,7 @@ export const zh: MessageTable = {
   'row.networkSettings': '网络设置',
   'error.needsLogin': '{msg}。此视频需要登录：设置 › 网络 › 来自浏览器的 Cookie',
   'error.loginHint': '{msg}。若持续出现，设置 › 网络中有 Cookie 选项',
+  'error.mayNeedLogin': '{msg}。YouTube 未说明原因；部分视频需要登录才能加载：设置 › 网络 › 来自浏览器的 Cookie',
   'error.geo': '{msg}——请在设置 → 网络中尝试代理',
   'error.unsupported': '不支持此网站或链接类型',
   'error.drm': '此视频受网站 DRM 保护，无法下载',
