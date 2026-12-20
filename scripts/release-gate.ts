@@ -45,6 +45,8 @@ const CASES: Case[] = [
   { name: 'Dailymotion HLS video', url: 'http://www.dailymotion.com/video/x5kesuj_office-christmas-party-review-jason-bateman-olivia-munn-t-j-miller_news', format: 'v:best', ext: 'mp4', vcodec: /^h264$/, acodec: /^aac$/, cover: true, encode: 'never' },
   { name: 'Dailymotion video → M4A', url: 'http://www.dailymotion.com/video/x5kesuj_office-christmas-party-review-jason-bateman-olivia-munn-t-j-miller_news', format: 'a:m4a', ext: 'm4a', acodec: /^aac$/, cover: true, encode: 'either' },
   { name: '9gag WebM-only → MP4', url: 'https://9gag.com/gag/ae5Ag7B', format: 'v:best', ext: 'mp4', vcodec: /^(h264|vp9)$/, acodec: /^aac$/, cover: true, encode: 'either' },
+  // Issue #22: a made-for-kids video, which yt-dlp 2026.08.19 refused without cookies ("This video is not available").
+  { name: 'YouTube made for kids → M4A', url: 'https://www.youtube.com/watch?v=XqZsoesa55w', format: 'a:m4a', ext: 'm4a', acodec: /^aac$/, cover: true, encode: 'either' },
   // A dubbed video: the row's language pick must decide the audio stream, and the original stays the default.
   { name: 'YouTube French dub, video', url: 'https://www.youtube.com/watch?v=0e3GPea1Tyg', format: 'v:360', ext: 'mp4', vcodec: /^h264$/, acodec: /^aac$/, cover: true, encode: 'never', audioLanguage: 'fr', expectAudio: 'fr' },
   { name: 'YouTube Chinese dub → M4A', url: 'https://www.youtube.com/watch?v=0e3GPea1Tyg', format: 'a:m4a', ext: 'm4a', acodec: /^aac$/, cover: true, encode: 'either', audioLanguage: 'zh-Hans', expectAudio: 'zh-Hans' },

@@ -449,6 +449,7 @@ export const es: MessageTable = {
   'row.networkSettings': 'Ajustes de red',
   'error.needsLogin': '{msg}. Este vídeo necesita iniciar sesión: Ajustes › Red › Cookies del navegador',
   'error.loginHint': '{msg}. Si persiste, Ajustes › Red tiene opciones de cookies',
+  'error.mayNeedLogin': '{msg}. YouTube no da el motivo; algunos vídeos solo cargan con sesión iniciada: Ajustes › Red › Cookies del navegador',
   'error.geo': '{msg}: prueba con un proxy en Ajustes → Red',
   'error.unsupported': 'Este sitio o tipo de enlace no es compatible',
   'error.drm': 'El sitio protege este vídeo con DRM y no se puede descargar',

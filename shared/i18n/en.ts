@@ -475,6 +475,7 @@ export const en = {
   'row.networkSettings': 'Network settings',
   'error.needsLogin': '{msg}. This video needs a login: Settings › Network › Cookies from browser',
   'error.loginHint': '{msg}. If this persists, Settings › Network has cookie options',
+  'error.mayNeedLogin': '{msg}. YouTube gave no reason; some videos only load with a login: Settings › Network › Cookies from browser',
   'error.geo': '{msg} — try a proxy in Settings → Network',
   'error.unsupported': 'This site or link type is not supported',
   'error.drm': 'This video is DRM-protected by the site and cannot be downloaded',

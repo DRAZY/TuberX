@@ -449,6 +449,7 @@ export const pt: MessageTable = {
   'row.networkSettings': 'Definições de rede',
   'error.needsLogin': '{msg}. Este vídeo precisa de login: Configurações › Rede › Cookies do navegador',
   'error.loginHint': '{msg}. Se continuar, Configurações › Rede tem opções de cookies',
+  'error.mayNeedLogin': '{msg}. O YouTube não informou o motivo; alguns vídeos só carregam com login: Configurações › Rede › Cookies do navegador',
   'error.geo': '{msg} — tente um proxy em Configurações → Rede',
   'error.unsupported': 'Este site ou tipo de link não é compatível',
   'error.drm': 'Este vídeo é protegido por DRM pelo site e não pode ser baixado',

@@ -449,6 +449,7 @@ export const de: MessageTable = {
   'row.networkSettings': 'Netzwerkeinstellungen',
   'error.needsLogin': '{msg}. Dieses Video braucht eine Anmeldung: Einstellungen › Netzwerk › Cookies aus dem Browser',
   'error.loginHint': '{msg}. Wenn das anhält, bietet Einstellungen › Netzwerk Cookie-Optionen',
+  'error.mayNeedLogin': '{msg}. YouTube nennt keinen Grund; manche Videos laden nur mit Anmeldung: Einstellungen › Netzwerk › Cookies aus dem Browser',
   'error.geo': '{msg} – versuche einen Proxy unter Einstellungen → Netzwerk',
   'error.unsupported': 'Diese Website oder Linkart wird nicht unterstützt',
   'error.drm': 'Dieses Video ist von der Website DRM-geschützt und kann nicht heruntergeladen werden',

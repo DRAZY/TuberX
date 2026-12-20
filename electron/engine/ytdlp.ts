@@ -4,6 +4,7 @@ import type { DownloadProgress, FormatOption, MediaItem, Settings } from '../../
 import { normalizeMedia, type YtDlpJson } from '../../shared/normalize'
 import { FINAL_PATH_PREFIX, PROGRESS_TEMPLATE, parseFinalPath, parseProgressLine } from '../../shared/progress'
 import { playlistUrlFromVideoUrl, vimeoPlayerUrl } from '../../shared/urls'
+import { isGeoBlocked, isUnexplainedRefusal } from '../../shared/unavailable'
 import { ffmpegLocation, potDir, resolveTool, toolDirs, userBinDir } from './paths'
 import { existsSync as fileExists, mkdirSync as mkdirp, readdirSync, renameSync, rmdirSync, statSync, writeFileSync as writeFile } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -157,7 +158,7 @@ export async function fetchMetadata(url: string, settings: Settings, opts: Fetch
       }
     }
     // An empty stderr with a non-zero exit is a killed or crashed process, not a site message; say so.
-    const msg = res.stderr.trim() ? friendlyError(res.stderr) : 'stalled' in res && res.stalled ? tm('error.stalledDownload') : `${tm('error.unknown')} (yt-dlp exit ${res.code ?? 'signal'}, no message)`
+    const msg = res.stderr.trim() ? friendlyError(res.stderr, usesCookies(settings)) : 'stalled' in res && res.stalled ? tm('error.stalledDownload') : `${tm('error.unknown')} (yt-dlp exit ${res.code ?? 'signal'}, no message)`
     engineLog('fetch', `${safeHost(url)}: failed: ${msg}${res.stderr.trim() ? '' : ` [stdout ${res.stdout.length} bytes]`}`)
     throw new Error(msg)
   }
@@ -188,7 +189,9 @@ function parseJson(stdout: string, url: string): MediaItem {
   return media
 }
 
-export function friendlyError(stderr: string): string {
+const usesCookies = (s: Settings) => Boolean(s.cookiesFromBrowser || (s.cookiesFile && fileExists(s.cookiesFile)))
+
+export function friendlyError(stderr: string, hasCookies = false): string {
   const lines = stderr.split(/\r?\n/).filter((l) => l.trim())
   const err = [...lines].reverse().find((l) => /ERROR/.test(l)) ?? lines[lines.length - 1] ?? tm('error.unknown')
   let msg = err.replace(/^ERROR:\s*/, '').replace(/^\[[^\]]+\]\s*[\w-]+:\s*/, '')
@@ -196,7 +199,8 @@ export function friendlyError(stderr: string): string {
   if (/private video|members-only|sign in to confirm your age|age-restricted|requires login|login required/i.test(msg))
     msg = tm('error.needsLogin', { msg })
   else if (/sign in|login|cookies/i.test(msg)) msg = tm('error.loginHint', { msg })
-  if (/not available in your country|geo/i.test(msg)) msg = tm('error.geo', { msg })
+  else if (!hasCookies && isUnexplainedRefusal(msg)) msg = tm('error.mayNeedLogin', { msg: msg.replace(/\.$/, '') })
+  if (isGeoBlocked(msg)) msg = tm('error.geo', { msg })
   if (/unsupported url/i.test(msg)) msg = tm('error.unsupported')
   if (/DRM protected/i.test(msg)) msg = tm('error.drm')
   return msg.length > 220 ? msg.slice(0, 217) + '…' : msg
@@ -575,7 +579,7 @@ export async function download(job: DownloadJob): Promise<DownloadResult> {
     if (lastStage === 'download') throw new Error(tm('error.stalledDownload'))
     throw new Error(tm('error.stalledStage', { stage: tm(`stageName.${lastStage}`) }))
   }
-  if (res.code !== 0) throw new Error(friendlyError(res.stderr || stderrTail.join('\n')))
+  if (res.code !== 0) throw new Error(friendlyError(res.stderr || stderrTail.join('\n'), usesCookies(settings)))
   if (!outputPath) {
     // --no-overwrites on an existing file prints "has already been downloaded" and no after_move
     if (alreadyExists) {
