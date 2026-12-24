@@ -233,7 +233,9 @@ async function main(): Promise<void> {
   const bad = await differing(expected, copy)
   check(!bad.length, `all ${files(expected).length} files are the ${mode === 'update' ? 'new' : 'old'} version`, bad.slice(0, 5).join(', '))
   check(fs.readFileSync(join(copy, 'my own file.txt'), 'utf8') === 'mine', 'a file of your own in the folder was left alone')
-  check(!fs.existsSync(join(copy, '.tuberx-update')), 'the update folder was removed')
+  const left = join(copy, '.tuberx-update')
+  const gone = !fs.existsSync(left)
+  check(gone, 'the update folder was removed', gone ? '' : `${files(left).length} files left; running: ${running()}`)
 }
 
 async function cleanup(): Promise<void> {
@@ -252,9 +254,14 @@ async function cleanup(): Promise<void> {
     say(`The log of the test copy was kept as update-test-${mode}-engine.log`)
   }
   try {
-    fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 1000 })
-  } catch {
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 4, retryDelay: 1000 })
+  } catch (e) {
+    // Windows' own delete skips what it cannot remove, so whatever is left is what something still holds.
+    const rd = spawnSync(sys('cmd.exe'), ['/d', '/c', 'rd', '/s', '/q', work], { windowsHide: true, encoding: 'utf8' })
+    if (!fs.existsSync(work)) return
+    const held = files(work)
     say(`NOTE  could not delete ${work}; it is safe to delete by hand`)
+    say(`      ${(e as Error).message}; ${(rd.stderr ?? '').trim().split(/\r?\n/)[0]}; ${held.length} files left: ${held.slice(0, 5).join(', ')}; running: ${running()}`)
   }
 }
 

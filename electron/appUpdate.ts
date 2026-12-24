@@ -458,9 +458,10 @@ function cleanupZipUpdate(dir: string): void {
   const attempt = (left: number) => {
     try {
       rmSync(work, { recursive: true, force: true })
-    } catch {
+    } catch (e) {
       // the apply script can still be finishing for a moment after it starts TuberX
       if (left > 0) setTimeout(() => attempt(left - 1), 10_000)
+      else engineLog('update', `zip: could not remove ${work}: ${(e as Error).message}`)
     }
   }
   attempt(6)
