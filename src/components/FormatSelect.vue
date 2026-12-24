@@ -13,8 +13,10 @@ const props = withDefaults(
     /** Media length in seconds: lets the picker estimate MP3 and WAV sizes yt-dlp cannot know. */
     duration?: number
     mp3Bitrate?: number
+    /** Compact rows: the closed picker names the format only; the open list still shows every size. */
+    short?: boolean
   }>(),
-  { modelValue: '', disabled: false, duration: 0, mp3Bitrate: 320 },
+  { modelValue: '', disabled: false, duration: 0, mp3Bitrate: 320, short: false },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
@@ -35,6 +37,7 @@ function estimate(f: FormatOption): number | undefined {
 function optionLabel(f: FormatOption): string {
   const size = formatBytes(estimate(f))
   const label = formatLabel(f)
+  if (props.short && f.id === props.modelValue) return label
   return size ? `${label} · ≈${size}` : label
 }
 

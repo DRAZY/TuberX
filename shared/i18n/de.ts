@@ -268,6 +268,7 @@ export const de: MessageTable = {
   'settings.language.system': 'Systemsprache',
   'settings.window.title': 'Fenster',
   'settings.window.startMaximized': 'Mit maximiertem Fenster starten',
+  'settings.window.compactRows': 'Kompakte Zeilen (eine Zeile pro Download)',
   'settings.destination.title': 'Zielordner',
   'settings.destination.none': 'Noch kein Ordner gewählt',
   'settings.destination.recent': 'Zuletzt verwendete Ordner',

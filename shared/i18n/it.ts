@@ -268,6 +268,7 @@ export const it: MessageTable = {
   'settings.language.system': 'Lingua di sistema',
   'settings.window.title': 'Finestra',
   'settings.window.startMaximized': 'Avvia con la finestra ingrandita',
+  'settings.window.compactRows': 'Righe compatte (una riga per download)',
   'settings.destination.title': 'Destinazione',
   'settings.destination.none': 'Nessuna cartella scelta',
   'settings.destination.recent': 'Cartelle recenti',

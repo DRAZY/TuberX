@@ -268,6 +268,7 @@ export const es: MessageTable = {
   'settings.language.system': 'Idioma del sistema',
   'settings.window.title': 'Ventana',
   'settings.window.startMaximized': 'Iniciar con la ventana maximizada',
+  'settings.window.compactRows': 'Filas compactas (una línea por descarga)',
   'settings.destination.title': 'Destino',
   'settings.destination.none': 'Todavía no has elegido carpeta',
   'settings.destination.recent': 'Carpetas recientes',

@@ -289,6 +289,7 @@ export const en = {
   'settings.language.system': 'System language',
   'settings.window.title': 'Window',
   'settings.window.startMaximized': 'Start with the window maximized',
+  'settings.window.compactRows': 'Compact rows (one line per download)',
   'settings.destination.title': 'Destination',
   'settings.destination.none': 'No folder chosen yet',
   'settings.destination.recent': 'Recent folders',

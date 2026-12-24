@@ -23,6 +23,8 @@ const thumbBroken = ref(false)
 const media = computed(() => props.row.media)
 const selected = computed(() => queue.isSelected(props.row.id))
 const settingsStore = useSettingsStore()
+/** Settings → Window → Compact rows: the same row on one line, with the details in the title's tooltip. */
+const compact = computed(() => settingsStore.settings.compactRows)
 const isAudioOutput = computed(() => /\.(mp3|m4a|wav|m4r|srt|vtt)$/i.test(props.row.outputPath ?? ''))
 const status = computed(() => props.row.status)
 
@@ -194,14 +196,15 @@ function openPlaylist(): void {
   -->
   <li
     :data-row-id="row.id"
-    class="group relative flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-tx-border px-4 py-2.5 transition-colors hover:bg-tx-row/60"
-    :class="selected ? 'bg-tx-row ring-1 ring-inset ring-tx-accent/60' : ''"
+    class="group relative flex border-b border-tx-border px-4 transition-colors hover:bg-tx-row/60"
+    :class="[compact ? 'items-center gap-x-2 py-1' : 'flex-wrap items-start gap-x-3 gap-y-2 py-2.5', selected ? 'bg-tx-row ring-1 ring-inset ring-tx-accent/60' : '']"
     @click="onRowClick"
     @dblclick="status === 'done' && row.outputPath ? queue.open(row.outputPath) : undefined"
   >
     <!-- Thumbnail with its quality badge -->
     <div
-      class="relative flex h-[54px] w-24 shrink-0 items-center justify-center overflow-hidden rounded bg-tx-row"
+      class="relative flex shrink-0 items-center justify-center overflow-hidden rounded bg-tx-row"
+      :class="compact ? 'h-6 w-[42px]' : 'h-[54px] w-24'"
     >
       <img
         v-if="media?.thumbnail && !thumbBroken"
@@ -210,10 +213,10 @@ function openPlaylist(): void {
         class="h-full w-full object-cover"
         @error="thumbBroken = true"
       />
-      <Icon v-else name="play" :size="20" class="text-tx-muted/60" />
+      <Icon v-else name="play" :size="compact ? 12 : 20" class="text-tx-muted/60" />
 
       <span
-        v-if="badge && !isPlaylistRow"
+        v-if="badge && !isPlaylistRow && !compact"
         class="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 py-px text-[9px] font-semibold leading-tight text-white"
       >
         {{ badge }}
@@ -221,20 +224,20 @@ function openPlaylist(): void {
     </div>
 
     <!-- Title, meta, error and pills take whatever width is left -->
-    <div class="min-w-0 flex-1 basis-[150px]">
-      <p class="tx-clamp-2 text-[13px] leading-snug text-tx-text" :title="title">{{ title }}</p>
-      <p class="mt-0.5 truncate text-[11px] text-tx-muted">{{ meta }}</p>
+    <div class="min-w-0 flex-1" :class="compact ? '' : 'basis-[150px]'">
+      <p class="text-[13px] leading-snug text-tx-text" :class="compact ? 'truncate' : 'tx-clamp-2'" :title="compact ? `${title}\n${meta}` : title">{{ title }}</p>
+      <p v-if="!compact" class="mt-0.5 truncate text-[11px] text-tx-muted">{{ meta }}</p>
 
       <p
         v-if="status === 'failed'"
-        class="mt-0.5 line-clamp-3 break-words text-[11px] leading-snug"
-        :class="retryCountdown ? 'text-amber-400' : 'text-red-400'"
+        class="text-[11px] leading-snug"
+        :class="[compact ? 'truncate' : 'mt-0.5 line-clamp-3 break-words', retryCountdown ? 'text-amber-400' : 'text-red-400']"
         :title="row.error ?? t('row.downloadFailed')"
       >
         {{ retryCountdown || row.error || t('row.downloadFailed') }}
       </p>
 
-      <div v-if="media" class="mt-1 flex flex-wrap items-center gap-1.5">
+      <div v-if="media && !compact" class="mt-1 flex flex-wrap items-center gap-1.5">
         <button
           v-if="media.playlistUrl || (media.isPlaylist && playlistCount)"
           type="button"
@@ -257,14 +260,31 @@ function openPlaylist(): void {
       </div>
     </div>
 
-    <!-- Fixed control column: format on top, action underneath -->
-    <div class="ml-auto flex w-[230px] shrink-0 flex-col items-end gap-1">
-      <div class="flex w-full items-center justify-end gap-1.5">
+    <!-- Compact: the pills above, as icons -->
+    <button
+      v-if="compact && media?.playlistUrl && !isPlaylistRow"
+      type="button"
+      class="shrink-0 text-tx-muted hover:text-tx-text"
+      :title="t('row.partOfPlaylist')"
+      :aria-label="t('row.partOfPlaylist')"
+      @click="openPlaylist"
+    >
+      <Icon name="playlist" :size="12" />
+    </button>
+    <span v-if="compact && media?.requiresLogin" class="shrink-0 text-amber-400" :title="t('row.loginRequiredTitle')">
+      <Icon name="lock" :size="12" />
+    </span>
+
+    <!-- Fixed control column: format on top, action underneath. Compact puts them side by side, remove last. -->
+    <div class="ml-auto flex shrink-0" :class="compact ? 'items-center gap-1.5' : 'w-[230px] flex-col items-end gap-1'">
+      <div :class="compact ? 'contents' : 'flex w-full items-center justify-end gap-1.5'">
         <button v-if="isPlaylistRow" type="button" class="tx-btn-accent" @click="openPlaylist">
           {{ t('row.pickVideos') }}
         </button>
         <FormatSelect
           v-else
+          :class="compact ? '!h-6 !w-[88px]' : ''"
+          :short="compact"
           :formats="formats"
           :model-value="effectiveFormatId"
           :disabled="formatLocked"
@@ -276,6 +296,7 @@ function openPlaylist(): void {
         <button
           type="button"
           class="shrink-0 text-tx-muted opacity-0 transition-opacity hover:text-tx-text group-hover:opacity-100"
+          :class="compact ? 'order-last' : ''"
           :title="t('row.removeFromList')"
           :aria-label="t('row.removeFromList')"
           @click="queue.remove([row.id])"
@@ -285,9 +306,10 @@ function openPlaylist(): void {
       </div>
 
       <select
-        v-if="!isPlaylistRow && showLanguages"
+        v-if="!isPlaylistRow && showLanguages && (!compact || !busy && status !== 'done')"
         data-testid="audio-language"
-        class="mr-5 h-7 max-w-[190px] rounded border border-tx-border bg-tx-bg px-2 text-xs text-tx-text outline-none transition-colors hover:border-tx-accent focus:border-tx-accent disabled:cursor-not-allowed disabled:opacity-50"
+        :class="compact ? 'h-6 w-[84px]' : 'mr-5 h-7 max-w-[190px]'"
+        class="rounded border border-tx-border bg-tx-bg px-2 text-xs text-tx-text outline-none transition-colors hover:border-tx-accent focus:border-tx-accent disabled:cursor-not-allowed disabled:opacity-50"
         :value="effectiveLanguage"
         :disabled="formatLocked"
         :title="t('row.audioLanguage')"
@@ -298,7 +320,7 @@ function openPlaylist(): void {
       </select>
 
       <div
-        v-if="!isPlaylistRow && (upgradeHint || sizeHint)"
+        v-if="!compact && !isPlaylistRow && (upgradeHint || sizeHint)"
         class="flex w-full items-center justify-end gap-2 pr-5 text-[10px] text-tx-muted"
       >
         <button
@@ -316,7 +338,8 @@ function openPlaylist(): void {
       <!-- State control -->
       <div
         v-if="!isPlaylistRow"
-        class="flex min-h-[28px] w-full items-center justify-end gap-2 pr-5"
+        class="flex items-center justify-end"
+        :class="compact ? ['tx-compact-actions gap-1.5', progress && (busy || status === 'paused') ? 'w-[170px]' : ''] : 'min-h-[28px] w-full gap-2 pr-5'"
       >
         <template v-if="status === 'fetching'">
           <Spinner />
@@ -351,7 +374,7 @@ function openPlaylist(): void {
             </div>
             <div class="mt-1 flex items-start justify-between gap-2 text-[10px] leading-tight text-tx-muted">
               <span v-if="!postProcessing" class="shrink-0">{{ percent.toFixed(0) }}%</span>
-              <span class="min-w-0 whitespace-normal break-words text-right" :title="progressLine">{{ progressLine }}</span>
+              <span class="min-w-0 text-right" :class="compact ? 'truncate' : 'whitespace-normal break-words'" :title="progressLine">{{ progressLine }}</span>
             </div>
           </div>
           <button
@@ -380,7 +403,7 @@ function openPlaylist(): void {
             <div class="h-1.5 w-full overflow-hidden rounded-full bg-tx-border">
               <div class="h-full rounded-full bg-tx-accent/50" :style="{ width: `${percent}%` }" />
             </div>
-            <div class="mt-1 text-[10px] text-tx-muted">{{ t('row.pausedAt', { percent: percent.toFixed(0) }) }}</div>
+            <div class="mt-1 text-[10px] text-tx-muted">{{ compact ? `${percent.toFixed(0)}%` : t('row.pausedAt', { percent: percent.toFixed(0) }) }}</div>
           </div>
           <button type="button" class="tx-btn-accent flex items-center gap-1" @click="queue.resume(row.id)">
             <Icon name="play" :size="12" /> {{ t('row.resume') }}

@@ -108,7 +108,7 @@ TuberX opens as a small window (600×680) centred on your main display, with no 
 
 - **Language:** system language or one of eight.
 - **Destination:** default is `Videos\TuberX`; the last fifteen folders you picked are remembered.
-- **Window:** start with the window maximized.
+- **Window:** start with the window maximized; compact rows, which put each download on one line (off by default).
 - **Output:** default quality, convert non-MP4 sources, video codec (auto / H.264 / H.265 with the detected hardware encoder), MP3 bitrate.
 - **Subtitles:** embed, also save `.srt` files, languages.
 - **Thumbnails:** save beside the file as JPG or PNG.

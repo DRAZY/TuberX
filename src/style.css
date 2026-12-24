@@ -79,6 +79,12 @@
     @apply tx-btn border border-tx-border bg-tx-row text-tx-text hover:border-tx-muted;
   }
 
+  /* Compact rows: the action buttons fit a one-line row. */
+  .tx-compact-actions .tx-btn-accent,
+  .tx-compact-actions .tx-btn-ghost {
+    @apply px-2 py-1;
+  }
+
   .tx-field {
     @apply w-full rounded border border-tx-border bg-tx-bg px-2 py-1.5 text-xs text-tx-text outline-none focus:border-tx-accent;
   }
