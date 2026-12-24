@@ -13,6 +13,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
@@ -21,7 +22,6 @@ process.noAsar = true // app.asar is a file here, not a folder
 const mode = process.argv[2]
 const source = dirname(process.argv[1])
 const resultFile = join(source, `update-test-${mode}.txt`)
-const PORT = 9377
 const sys = (...p: string[]) => join(process.env.SystemRoot || 'C:\\Windows', 'System32', ...p)
 const powershell = sys('WindowsPowerShell', 'v1.0', 'powershell.exe')
 const LINK_KEYS = ['tuberx', 'tuberxlater']
@@ -65,9 +65,35 @@ let work = ''
 let holder: ChildProcess | undefined
 const saved = new Map<string, string | undefined>()
 
-/** Stop whatever still runs from the test copy; the user's own TuberX lives elsewhere and is left alone. */
-function stopCopy(): void {
-  spawnSync(powershell, ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:TX_TEST, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force'], { env: { ...process.env, TX_TEST: work }, windowsHide: true })
+/**
+ * Everything that belongs to the test copy: programs in its folder or with it on their command line (the update script,
+ * robocopy), and what those started. A child must be younger than its parent, because Windows reuses process numbers.
+ * The user's own TuberX lives elsewhere and never matches.
+ */
+const OURS_PS = `$ProgressPreference = 'SilentlyContinue'
+$all = @(Get-CimInstance Win32_Process)
+$ours = @($all | Where-Object { "$($_.ExecutablePath) $($_.CommandLine)".IndexOf($env:TX_TEST, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+for ($i = 0; $i -lt $ours.Count; $i++) { $p = $ours[$i]
+  $ours += @($all | Where-Object { $c = $_; $c.ParentProcessId -eq $p.ProcessId -and $c.CreationDate -ge $p.CreationDate -and -not ($ours | Where-Object { $_.ProcessId -eq $c.ProcessId }) }) }
+`
+function onCopy(action: string): string {
+  if (!work) return '' // an empty folder name would match every program on the computer
+  const r = spawnSync(powershell, ['-NoProfile', '-EncodedCommand', Buffer.from(OURS_PS + action, 'utf16le').toString('base64')], { env: { ...process.env, TX_TEST: work }, windowsHide: true, encoding: 'utf8', timeout: 60_000 })
+  return (r.stdout || r.stderr || r.error?.message || '').trim()
+}
+const stopCopy = () => onCopy('$ours | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }')
+/** Which programs of the copy are running, to show where a stuck update stands. */
+const running = () => onCopy('$ours | ForEach-Object { "$($_.Name) $($_.ProcessId) started $($_.CreationDate.ToString(\'HH:mm:ss\'))" }').replace(/\s*\r?\n/g, '; ') || 'nothing'
+
+/** A port nobody uses: a fixed one can still be held by whatever an earlier run left behind. */
+function freePort(): Promise<number> {
+  return new Promise((ok, fail) => {
+    const s = createServer().on('error', fail)
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo
+      s.close(() => ok(port))
+    })
+  })
 }
 
 async function main(): Promise<void> {
@@ -102,16 +128,17 @@ async function main(): Promise<void> {
   const env: NodeJS.ProcessEnv = { ...process.env, TUBERX_USER_DATA: data, TUBERX_FAKE_VERSION: '0.1.0' }
   delete env.ELECTRON_RUN_AS_NODE
   say('Starting the copy. A TuberX window opens; leave it alone, it closes by itself.')
-  spawn(join(copy, 'TuberX.exe'), [`--remote-debugging-port=${PORT}`], { cwd: copy, env, detached: true, stdio: 'ignore' }).unref()
+  const port = await freePort()
+  spawn(join(copy, 'TuberX.exe'), [`--remote-debugging-port=${port}`], { cwd: copy, env, detached: true, stdio: 'ignore' }).unref()
   const page = await until('the TuberX window', 90, async () => {
     try {
-      const targets = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
+      const targets = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(3000) })).json()) as { type: string; webSocketDebuggerUrl: string }[]
       return targets.find((t) => t.type === 'page')
     } catch {
       return undefined
     }
   })
-  const running = await until('the launch line in engine.log', 30, () => log().match(/\[app\] launch (\S+)/)?.[1])
+  const before = await until('the launch line in engine.log', 30, () => log().match(/\[app\] launch (\S+)/)?.[1])
   const ws = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((ok, fail) => {
     ws.onopen = ok
@@ -139,7 +166,7 @@ async function main(): Promise<void> {
   })
   if (found.manualReason) throw new Error(`TuberX says it cannot update itself here: ${String(found.manualReason)}`)
   const latest = String(found.latest)
-  say(`TuberX ${running} is installing ${latest}. Downloading about 300 MB...`)
+  say(`TuberX ${before} is installing ${latest}. Downloading about 300 MB...`)
   void js('void window.tuberx.update.install()').catch(() => {})
 
   const problem = () => {
@@ -170,7 +197,25 @@ async function main(): Promise<void> {
   })
   ws.close()
   say('TuberX closed. Waiting for the update to be copied and TuberX to start again...')
-  const second = await until('TuberX to start again', 240, () => [...log().matchAll(/\[app\] launch (\S+)/g)][1]?.[1])
+  // The script waits up to about 4 minutes for TuberX to close, so 8 minutes tells a slow update from a stuck one.
+  const applyLog = join(copy, '.tuberx-update', 'apply.log')
+  const t0 = Date.now()
+  let nextLook = 10_000
+  let applied = ''
+  const second = await until('TuberX to start again', 480, () => {
+    try {
+      const text = fs.readFileSync(applyLog, 'utf8').trim()
+      if (text && text !== applied) say(`  update script: ${(applied = text).replace(/\s*\r?\n/g, '; ')}`)
+    } catch {
+      /* not written yet, or already removed */
+    }
+    const started = [...log().matchAll(/\[app\] launch (\S+)/g)][1]?.[1]
+    if (!started && Date.now() - t0 >= nextLook) {
+      say(`  after ${Math.round((Date.now() - t0) / 1000)} s, running: ${running()}`)
+      nextLook = Date.now() - t0 + 30_000
+    }
+    return started
+  })
   const outcome = await until('the result in engine.log', 30, () => log().match(/zip: last update .*/)?.[0])
   await until('the update folder to be removed', 90, () => !fs.existsSync(join(copy, '.tuberx-update'))).catch(() => undefined)
 
@@ -181,7 +226,7 @@ async function main(): Promise<void> {
     check(second === latest, `the version that started is ${latest}`, `it was ${second}`)
     check(/last update applied/.test(outcome), 'the update was applied')
   } else {
-    check(second === running, `the version that started is still ${running}`, `it was ${second}`)
+    check(second === before, `the version that started is still ${before}`, `it was ${second}`)
     check(/last update restored/.test(outcome), 'the refused update was undone')
     check(await until('the message', 30, () => /in-place install failed: /.test(log())).catch(() => false), 'TuberX reported the failed update')
   }
