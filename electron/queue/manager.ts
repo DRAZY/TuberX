@@ -12,6 +12,7 @@ import { convertVideo } from '../engine/transcode'
 import { updateEngine } from '../engine/updater'
 import { tm } from '../i18n'
 import { engineLog } from '../engine/log'
+import { Limiter } from './limiter'
 import { BOT_RETRY_DELAYS_MS, isBotCheckError } from '../engine/botcheck'
 import { isUnavailableError } from '../../shared/unavailable'
 
@@ -26,6 +27,9 @@ export interface QueueEvents {
  * Owns the in-memory queue, persists it, fetches metadata, and runs downloads
  * with bounded concurrency. Everything the renderer sees flows through `changed`.
  */
+/** How many links are looked up at the same time. */
+const MAX_LOOKUPS = 4
+
 export class QueueManager extends EventEmitter {
   private rows: QueueRow[] = []
   private aborters = new Map<string, AbortController>()
@@ -65,6 +69,8 @@ export class QueueManager extends EventEmitter {
   private autoStart = new Set<string>()
   private active = 0
   private getSettings: () => Settings
+  /** Link lookups in flight; each is a yt-dlp process, so a long playlist takes turns. */
+  private lookups = new Limiter(MAX_LOOKUPS)
 
   /** True while any download is running (an app update waits for it before restarting on its own). */
   get busy(): boolean {
@@ -76,7 +82,7 @@ export class QueueManager extends EventEmitter {
     this.getSettings = getSettings
     this.rows = db.loadQueue()
     // Rows that never finished fetching get fetched again.
-    for (const r of this.rows) if (r.status === 'fetching' || (r.status === 'ready' && !r.media)) void this.fetch(r.id)
+    for (const r of this.rows) if (r.status === 'fetching' || (r.status === 'ready' && !r.media)) void this.fetch(r.id, false)
   }
 
   list(): QueueRow[] {
@@ -128,7 +134,7 @@ export class QueueManager extends EventEmitter {
       this.persist(row)
       added++
       if (download) this.autoStart.add(row.id)
-      void this.fetch(row.id)
+      void this.fetch(row.id, urls.length <= MAX_LOOKUPS)
     }
     this.emitChanged()
     return { added, duplicates }
@@ -158,7 +164,7 @@ export class QueueManager extends EventEmitter {
     this.rows.splice(idx, 1, ...fresh)
     this.rows.forEach((r, i) => this.db.saveRow(r, i))
     this.emitChanged()
-    for (const r of fresh) void this.fetch(r.id)
+    for (const r of fresh) void this.fetch(r.id, false)
   }
 
   /** Delays between automatic retries after a sign-in check; TUBERX_BOT_RETRY_MS=a,b overrides them in development. */
@@ -205,7 +211,8 @@ export class QueueManager extends EventEmitter {
     this.botTimers.delete(id)
   }
 
-  private async fetch(id: string) {
+  /** `urgent` lookups (a pasted link, Retry) go ahead of a playlist or restored rows still waiting. */
+  private async fetch(id: string, urgent = true) {
     const row = this.rows.find((r) => r.id === id)
     if (!row) return
     this.clearBotRetry(id)
@@ -214,7 +221,7 @@ export class QueueManager extends EventEmitter {
     this.update(id, { status: 'fetching', error: undefined, errorKind: undefined, retryAt: undefined, retryAttempt: undefined, retryTotal: undefined })
     let retry = false
     try {
-      const media: MediaItem = await fetchMetadata(row.url, this.getSettings(), { signal: ac.signal })
+      const media: MediaItem = await this.lookups.run(() => fetchMetadata(row.url, this.getSettings(), { signal: ac.signal }), { urgent, signal: ac.signal })
       const formatId = pickFormat(media, row.formatId)
       // The preferred audio language applies once, when the row first learns what the video offers.
       // A refetch (retry, sign-in check) keeps whatever the row has, including a deliberate "original".
