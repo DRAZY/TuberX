@@ -442,3 +442,4 @@ Why: a downloader lives next to the browser; sending a page with one shortcut an
 - ISC-102: dev app with a planted yt-dlp reporting 2020.01.01, Update yt-dlp now → updated to 2026.12.12, no `.old` or `.new` left (2026-12-23, macOS); refused, retried and interrupted moves in tests/swap.test.ts.
 - ISC-103: GravuTrad's #5 log replayed through the filter: 8,724 lines → 1,507 (2026-12-23); tests/logFilter.test.ts.
 - ISC-104: dev app, sample rows in every state at 600 and 480 px wide (2026-12-23): finished row 35 px against 102 (168 at 480), no sideways overflow, setting saved and applied live; default-layout heights identical before and after the last edit.
+- ISC-101 to ISC-104: release gate 20/20 on the 0.3.18 code, exit 0 (2026-12-23), `teardown: 12 rows removed, destination restored to …/TuberX-dev/downloads`; macOS only.
