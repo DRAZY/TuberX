@@ -19,7 +19,7 @@ export default defineConfig({
         vite: {
           build: {
             outDir: 'dist-electron',
-            rollupOptions: { external: ['electron', 'node:sqlite'] },
+            rollupOptions: { external: ['electron', 'original-fs', 'node:sqlite'] },
           },
         },
       },

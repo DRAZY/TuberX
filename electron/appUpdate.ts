@@ -17,14 +17,16 @@ import {
   isExtractedZip,
   parkedExePath,
   portableAssets,
-  robocopySucceeded,
   verifyReleaseFile,
   ZIP_APPLY_SCRIPT,
   ZIP_UPDATE_DIR,
   zipApplyCommandLine,
+  zipOutcome,
   type InstallMode,
   type ReleaseAsset,
 } from './updatePlan'
+import { backupReplaced } from './zipBackup'
+import originalFs from 'original-fs'
 
 /**
  * App updates. The source of truth is GitHub Releases (DRAZY/TuberX): a check 15 s after every launch, then
@@ -39,8 +41,9 @@ import {
  * - macOS, Developer ID build: electron-updater fetches the zip (latest-mac.yml), Squirrel.Mac verifies it
  *   against this app's code signature, swaps the bundle and relaunches.
  * - Windows portable zip (0.3.16 on): TuberX fetches the new zip, checks its SHA-256 the same way, extracts it
- *   into .tuberx-update in its own folder, then quits; a small script waits for it to exit, copies the new
- *   files over the app folder and starts TuberX again. The next start logs the result and removes the folder.
+ *   into .tuberx-update in its own folder beside a copy of the files it replaces, then quits; a small script
+ *   waits for it to exit, copies the new files over the app folder (putting the old ones back if any fails) and
+ *   starts TuberX again. The next start logs the result, says so if it failed, and removes the folder.
  * - Windows portable exe (up to 0.3.15): TuberX fetches the new exe, checks its SHA-256 against GitHub's asset
  *   digest and the release's .sha256, renames the running exe aside (Windows allows that), moves the new one
  *   into its place and relaunches it; the parked old exe is deleted on the next start.
@@ -61,8 +64,8 @@ let resumeHooked = false
 let latestAssets: ReleaseAsset[] = []
 /** Set by Install: restart on our own once the download is ready (unless downloads are running). */
 let restartWhenReady = false
-/** An in-place install failed this session: fall back to the release page until the next launch. */
-let inPlaceFailed = false
+/** Why an in-place install failed this session: fall back to the release page until the next launch. */
+let inPlaceError: string | undefined
 let isBusy: () => boolean = () => false
 let modePromise: Promise<InstallMode> | undefined
 
@@ -117,7 +120,7 @@ export function updateInstallMode(): Promise<InstallMode> {
 
 /** True when "Install" updates in place (as opposed to opening the release page). */
 export async function canInstallInPlace(): Promise<boolean> {
-  return !inPlaceFailed && (await updateInstallMode()).kind !== 'manual'
+  return !inPlaceError && (await updateInstallMode()).kind !== 'manual'
 }
 
 function set(next: Partial<UpdateStatus>): void {
@@ -159,7 +162,8 @@ export async function checkForUpdate(manual = false): Promise<UpdateStatus> {
         url: rel.html_url || RELEASE_URL,
         publishedAt: rel.published_at,
         notes: rel.body?.slice(0, 2000),
-        manualReason: inPlaceFailed ? 'failed' : mode.kind === 'manual' ? mode.reason : undefined,
+        error: inPlaceError,
+        manualReason: inPlaceError ? 'failed' : mode.kind === 'manual' ? mode.reason : undefined,
       })
       engineLog('update', `check (${manual ? 'manual' : 'scheduled'}): ${latest} available, running ${current}`)
       if (announced !== latest) {
@@ -200,7 +204,7 @@ export async function installUpdate(): Promise<void> {
 
 /** An in-place install went wrong: say so, keep the app running, and offer the release page instead. */
 function failInPlace(err: Error): void {
-  inPlaceFailed = true
+  inPlaceError = err.message
   restartWhenReady = false
   engineLog('update', `in-place install failed: ${err.message}`)
   set({ state: 'available', progress: undefined, error: err.message, manualReason: 'failed' })
@@ -337,16 +341,21 @@ async function downloadZip(): Promise<void> {
     throw new Error(`${asset.name} does not contain TuberX.exe and resources\\app.asar; update not installed`)
   }
   engineLog('update', `zip: ${asset.name} extracted to ${extracted}`)
-  pendingRestart = () => applyZipAndRelaunch(dir, work, extracted)
+  // Done while TuberX still runs: a full disk or an unreadable file stops the update before anything is replaced.
+  const backup = join(work, 'old')
+  const kept = await backupReplaced(extracted, dir, backup, originalFs)
+  writeFileSync(join(work, 'version'), version)
+  engineLog('update', `zip: ${kept} current files copied to ${backup}`)
+  pendingRestart = () => applyZipAndRelaunch(dir, work, extracted, backup)
   downloaded(version)
 }
 
-function applyZipAndRelaunch(dir: string, work: string, extracted: string): void {
+function applyZipAndRelaunch(dir: string, work: string, extracted: string, backup: string): void {
   const script = join(work, 'apply.cmd')
   const log = join(work, 'apply.log')
   try {
     writeFileSync(script, ZIP_APPLY_SCRIPT)
-    const child = spawn(process.env.ComSpec || join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), [zipApplyCommandLine(script, process.pid, extracted, dir, log)], {
+    const child = spawn(process.env.ComSpec || join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), [zipApplyCommandLine(script, process.pid, extracted, dir, log, backup)], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
@@ -410,16 +419,26 @@ export function cleanupPortableUpdate(): void {
   attempt(6)
 }
 
-/** Portable zip: record how the last update's copy went, then delete its working folder. */
+/** Portable zip: record how the last update's copy went, say so if it failed, then delete its working folder. */
 function cleanupZipUpdate(dir: string): void {
   const work = join(dir, ZIP_UPDATE_DIR)
   if (!existsSync(work)) return
   try {
     const log = join(work, 'apply.log')
     if (existsSync(log)) {
-      const line = readFileSync(log, 'utf8').trim()
-      const code = Number(line.match(/robocopy exit (\d+)/)?.[1] ?? NaN)
-      engineLog('update', `zip: last update ${robocopySucceeded(code) ? 'applied' : 'did not copy cleanly'} (${line}); running ${app.getVersion()}`)
+      const lines = readFileSync(log, 'utf8').trim()
+      const outcome = zipOutcome(lines)
+      engineLog('update', `zip: last update ${outcome} (${lines.replace(/\s*\r?\n/g, '; ')}); running ${app.getVersion()}`)
+      if (outcome !== 'applied') {
+        const versionFile = join(work, 'version')
+        const version = existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : ''
+        // The window has to be up to show the message; the first update check comes later and keeps this result.
+        setTimeout(() => {
+          announced = version
+          set({ latest: version || undefined, url: RELEASE_URL })
+          failInPlace(new Error(tm(`update.zip.${outcome}`)))
+        }, 5000)
+      }
     }
   } catch {
     /* the log is informational */

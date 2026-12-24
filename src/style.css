@@ -85,6 +85,12 @@
     @apply px-2 py-1;
   }
 
+  /* As wide as the chosen text, narrower only when the row runs out of room. */
+  .tx-compact-select {
+    field-sizing: content;
+    @apply h-6 min-w-[56px] max-w-[250px] shrink;
+  }
+
   .tx-field {
     @apply w-full rounded border border-tx-border bg-tx-bg px-2 py-1.5 text-xs text-tx-text outline-none focus:border-tx-accent;
   }

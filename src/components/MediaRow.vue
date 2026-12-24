@@ -75,6 +75,8 @@ const languageChoices = computed(() => {
   ]
 })
 
+const languageLabel = computed(() => languageChoices.value.find((c) => c.value === effectiveLanguage.value)?.label ?? '')
+
 /** The top rung the extractor offered; "best" carries no height of its own. */
 const bestHeight = computed(() => bestVideoHeight(formats.value))
 const badge = computed(() => qualityBadge(selectedFormat.value, bestHeight.value))
@@ -224,7 +226,7 @@ function openPlaylist(): void {
     </div>
 
     <!-- Title, meta, error and pills take whatever width is left -->
-    <div class="min-w-0 flex-1" :class="compact ? '' : 'basis-[150px]'">
+    <div class="flex-1" :class="compact ? 'min-w-[72px] basis-[140px]' : 'min-w-0 basis-[150px]'">
       <p class="text-[13px] leading-snug text-tx-text" :class="compact ? 'truncate' : 'tx-clamp-2'" :title="compact ? `${title}\n${meta}` : title">{{ title }}</p>
       <p v-if="!compact" class="mt-0.5 truncate text-[11px] text-tx-muted">{{ meta }}</p>
 
@@ -275,15 +277,16 @@ function openPlaylist(): void {
       <Icon name="lock" :size="12" />
     </span>
 
-    <!-- Fixed control column: format on top, action underneath. Compact puts them side by side, remove last. -->
-    <div class="ml-auto flex shrink-0" :class="compact ? 'items-center gap-1.5' : 'w-[230px] flex-col items-end gap-1'">
+    <!-- Fixed control column: format on top, action underneath. Compact puts them side by side,
+         remove last; its pickers are as wide as their text; in a narrow window the language gives way before the format. -->
+    <div class="ml-auto flex" :class="compact ? 'min-w-0 items-center gap-1.5' : 'w-[230px] shrink-0 flex-col items-end gap-1'">
       <div :class="compact ? 'contents' : 'flex w-full items-center justify-end gap-1.5'">
         <button v-if="isPlaylistRow" type="button" class="tx-btn-accent" @click="openPlaylist">
           {{ t('row.pickVideos') }}
         </button>
         <FormatSelect
           v-else
-          :class="compact ? '!h-6 !w-[88px]' : ''"
+          :class="compact ? 'tx-compact-select !h-6 !max-w-[250px]' : ''"
           :short="compact"
           :formats="formats"
           :model-value="effectiveFormatId"
@@ -306,13 +309,13 @@ function openPlaylist(): void {
       </div>
 
       <select
-        v-if="!isPlaylistRow && showLanguages && (!compact || !busy && status !== 'done')"
+        v-if="!isPlaylistRow && showLanguages && (!compact || !busy)"
         data-testid="audio-language"
-        :class="compact ? 'h-6 w-[84px]' : 'mr-5 h-7 max-w-[190px]'"
+        :class="compact ? 'tx-compact-select !shrink-[30]' : 'mr-5 h-7 max-w-[190px]'"
         class="rounded border border-tx-border bg-tx-bg px-2 text-xs text-tx-text outline-none transition-colors hover:border-tx-accent focus:border-tx-accent disabled:cursor-not-allowed disabled:opacity-50"
         :value="effectiveLanguage"
         :disabled="formatLocked"
-        :title="t('row.audioLanguage')"
+        :title="compact ? `${t('row.audioLanguage')}: ${languageLabel}` : t('row.audioLanguage')"
         :aria-label="t('row.audioLanguage')"
         @change="queue.setAudioLanguage(row.id, ($event.target as HTMLSelectElement).value || null)"
       >
@@ -339,7 +342,7 @@ function openPlaylist(): void {
       <div
         v-if="!isPlaylistRow"
         class="flex items-center justify-end"
-        :class="compact ? ['tx-compact-actions gap-1.5', progress && (busy || status === 'paused') ? 'w-[170px]' : ''] : 'min-h-[28px] w-full gap-2 pr-5'"
+        :class="compact ? ['tx-compact-actions shrink-0 gap-1.5', progress && (busy || status === 'paused') ? 'w-[170px]' : ''] : 'min-h-[28px] w-full gap-2 pr-5'"
       >
         <template v-if="status === 'fetching'">
           <Spinner />

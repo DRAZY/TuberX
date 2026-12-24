@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { FormatOption } from '@shared/types'
 import { formatBytes } from '@shared/normalize'
 import { formatLabel, isAudio } from '@/lib/formats'
@@ -13,7 +13,7 @@ const props = withDefaults(
     /** Media length in seconds: lets the picker estimate MP3 and WAV sizes yt-dlp cannot know. */
     duration?: number
     mp3Bitrate?: number
-    /** Compact rows: the closed picker names the format only; the open list still shows every size. */
+    /** Compact rows: the closed picker names the format only; the open list and the tooltip still show the size. */
     short?: boolean
   }>(),
   { modelValue: '', disabled: false, duration: 0, mp3Bitrate: 320, short: false },
@@ -34,14 +34,29 @@ function estimate(f: FormatOption): number | undefined {
   if (f.kind === 'm4r') return (Math.min(40, props.duration) * 128000) / 8
   return undefined
 }
-function optionLabel(f: FormatOption): string {
+function fullLabel(f: FormatOption): string {
   const size = formatBytes(estimate(f))
-  const label = formatLabel(f)
-  if (props.short && f.id === props.modelValue) return label
-  return size ? `${label} · ≈${size}` : label
+  return size ? `${formatLabel(f)} · ≈${size}` : formatLabel(f)
 }
+/**
+ * A select shows its chosen option's text, so the size is left out of that one until the list opens. The
+ * width is held meanwhile, or the longer text would shift the row under the pointer.
+ */
+const openWidth = ref('')
+function onOpen(e: Event): void {
+  if (props.short) openWidth.value = `${(e.currentTarget as HTMLElement).offsetWidth}px`
+}
+function optionLabel(f: FormatOption): string {
+  return props.short && !openWidth.value && f.id === props.modelValue ? formatLabel(f) : fullLabel(f)
+}
+const hint = computed(() => {
+  const action = props.disabled ? t('format.locked') : t('format.choose')
+  const chosen = props.short && props.formats.find((f) => f.id === props.modelValue)
+  return chosen ? `${fullLabel(chosen)}\n${action}` : action
+})
 
 function onChange(e: Event): void {
+  openWidth.value = ''
   emit('update:modelValue', (e.target as HTMLSelectElement).value)
 }
 </script>
@@ -51,7 +66,11 @@ function onChange(e: Event): void {
     class="h-7 max-w-[190px] rounded border border-tx-border bg-tx-bg px-2 text-xs text-tx-text outline-none transition-colors hover:border-tx-muted focus:border-tx-accent disabled:cursor-not-allowed disabled:opacity-40"
     :value="modelValue"
     :disabled="disabled || !formats.length"
-    :title="disabled ? t('format.locked') : t('format.choose')"
+    :title="hint"
+    :style="{ width: openWidth }"
+    @mousedown="onOpen"
+    @keydown="onOpen"
+    @blur="openWidth = ''"
     @change="onChange"
   >
     <option v-if="!formats.length" value="">—</option>
