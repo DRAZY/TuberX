@@ -34,3 +34,11 @@ export function verifyEngineDownload(data: Uint8Array, fileName: string, sums: s
   if (api && api !== actual) throw new Error(`${fileName} does not match the digest GitHub recorded for it (${api.slice(0, 12)}… vs ${actual.slice(0, 12)}…); update not installed`)
   return actual
 }
+
+/**
+ * A verified yt-dlp that names another version than its release. Worth a log line, not a refusal: the checksum has
+ * already proved the file is the published one, and a change in how yt-dlp writes its version must not stop updates.
+ */
+export function versionNote(release: string, reported: string): string | null {
+  return reported === release ? null : `release ${release} calls itself ${reported}; installed, because its checksum matches the release`
+}

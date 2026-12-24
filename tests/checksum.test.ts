@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { expectedSha256, sha256Hex, verifyEngineDownload } from '../electron/engine/checksum'
+import { expectedSha256, sha256Hex, verifyEngineDownload, versionNote } from '../electron/engine/checksum'
 
 const data = new TextEncoder().encode('pretend this is yt-dlp_macos.zip')
 const good = sha256Hex(data)
@@ -34,4 +34,9 @@ describe('engine download verification', () => {
   test('rejects when the sums file and GitHub disagree, even if the sums file matches the download', () => {
     expect(() => verifyEngineDownload(data, 'yt-dlp_macos.zip', sums, `sha256:${other}`)).toThrow(/digest GitHub recorded/)
   })
+})
+
+test('a verified yt-dlp that names another version is noted, not refused', () => {
+  expect(versionNote('2026.12.12', '2026.12.12')).toBeNull()
+  expect(versionNote('2026.12.12', '2026.12.12.post1')).toContain('release 2026.12.12 calls itself 2026.12.12.post1')
 })

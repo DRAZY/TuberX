@@ -6,7 +6,7 @@ import Store from 'electron-store'
 import { run } from './run'
 import { tm } from '../i18n'
 import { engineLog } from './log'
-import { cachedVersion, type CachedTool, type ToolFingerprint } from './toolCache'
+import { cachedVersion, toolMemory, type CachedTool, type ToolFingerprint } from './toolCache'
 
 type CheckedTool = Exclude<ToolName, 'pot-helper'>
 
@@ -18,10 +18,10 @@ const VERSION_ARGS: Record<CheckedTool, string[]> = {
 }
 
 // Only remembered versions live here: a damaged file is dropped and every tool is simply checked again.
-let store: Store<Partial<Record<CheckedTool, CachedTool>>> | null = null
-function cache() {
-  return (store ??= new Store<Partial<Record<CheckedTool, CachedTool>>>({ name: 'tool-versions', clearInvalidConfig: true }))
-}
+const memory = toolMemory(
+  () => new Store<Record<string, CachedTool>>({ name: 'tool-versions', clearInvalidConfig: true }),
+  (message) => engineLog('tools', message),
+)
 
 function fingerprint(path: string): ToolFingerprint | null {
   try {
@@ -62,7 +62,7 @@ export async function checkTool(name: CheckedTool, fresh = false): Promise<ToolS
   if (!path) return { name, path: '', ok: false, error: tm('tool.notFound') }
   const before = fingerprint(path)
   if (!fresh) {
-    const version = cachedVersion(cache().get(name), before)
+    const version = cachedVersion(memory.get(name), before)
     if (version) return { name, path, version, ok: true }
   }
   await startupGate
@@ -73,7 +73,7 @@ export async function checkTool(name: CheckedTool, fresh = false): Promise<ToolS
     const version = parseVersion(name, res.stdout || res.stderr)
     const ok = res.code === 0 && !!version
     engineLog('tools', `${name} ${version ?? '?'} checked in ${Date.now() - started} ms`)
-    if (ok && before && version) cache().set(name, { ...before, version })
+    if (ok && before && version) memory.set(name, { ...before, version })
     return { name, path, version, ok, error: res.code === 0 ? undefined : tm('error.exitCode', { code: res.code ?? '?' }) }
   } catch (e) {
     engineLog('tools', `${name} check failed after ${Date.now() - started} ms: ${(e as Error).message}`)

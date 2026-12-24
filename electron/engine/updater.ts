@@ -5,7 +5,7 @@ import { resolveTool, userBinDir } from './paths'
 import { run } from './run'
 import { checkTool } from './tools'
 import { sysTool } from './systools'
-import { ENGINE_RELEASE_PREFIX, verifyEngineDownload } from './checksum'
+import { ENGINE_RELEASE_PREFIX, verifyEngineDownload, versionNote } from './checksum'
 import { engineLog } from './log'
 import { restoreInterruptedSwap, swapIn } from './swap'
 
@@ -120,6 +120,8 @@ async function runEngineUpdate(log: (m: string) => void): Promise<{ updated: boo
     engineLog('engine', `yt-dlp ${latest.version}: not installed, ${current ?? 'the bundled copy'} stays: ${(e as Error).message}`)
     throw new Error(`yt-dlp ${latest.version} could not be put in place; the current version still works (${(e as Error).message})`)
   }
+  const note = versionNote(latest.version, probe.stdout.trim())
+  if (note) engineLog('engine', `yt-dlp ${note}`)
   if (exe) removeLegacySingleFileEngine() // pre-0.2.7 single-file copy
   return { updated: true, version: probe.stdout.trim() }
 }

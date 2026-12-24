@@ -27,3 +27,43 @@ export function cachedVersion(entry: CachedTool | undefined, now: ToolFingerprin
   if (!entry || !now || !entry.version) return null
   return sameFile(entry, now) ? entry.version : null
 }
+
+export interface ToolStore {
+  get(name: string): CachedTool | undefined
+  set(name: string, entry: CachedTool): void
+}
+
+/**
+ * The remembered versions, best effort: a file that cannot be opened, read or written (antivirus, full disk,
+ * permissions) says nothing about the tools themselves, so it must never make a working one look broken. What
+ * cannot be saved is remembered until TuberX closes. The first problem is reported, repeats are not.
+ */
+export function toolMemory(open: () => ToolStore, report: (message: string) => void): ToolStore {
+  const session = new Map<string, CachedTool>()
+  let store: ToolStore | undefined
+  let reported = false
+  const failed = (what: string, e: unknown) => {
+    if (!reported) report(`could not ${what} the remembered tool versions, tools still work: ${(e as Error).message}`)
+    reported = true
+  }
+  return {
+    get(name) {
+      const mine = session.get(name)
+      if (mine) return mine
+      try {
+        return (store ??= open()).get(name)
+      } catch (e) {
+        failed('read', e)
+        return undefined
+      }
+    },
+    set(name, entry) {
+      session.set(name, entry)
+      try {
+        ;(store ??= open()).set(name, entry)
+      } catch (e) {
+        failed('save', e)
+      }
+    },
+  }
+}
