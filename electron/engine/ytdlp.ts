@@ -15,6 +15,7 @@ import { subtitleMatches, subtitlePatterns } from '../../shared/languages'
 import { basename } from 'node:path'
 import { run, type RunResult } from './run'
 import { app } from 'electron'
+import { quietLog } from './logFilter'
 import { getSecret } from '../secrets'
 import { downloadFast, FastPathUnavailable } from './fastpath'
 import { engineLog } from './log'
@@ -328,7 +329,8 @@ const STAGE_NAME: Record<string, string> = {
   move: 'moving the file',
 }
 
-export async function download(job: DownloadJob): Promise<DownloadResult> {
+export async function download(request: DownloadJob): Promise<DownloadResult> {
+  const job = { ...request, onLog: quietLog(request.onLog) }
   const bin = must('yt-dlp')
   const { settings, format } = job
   mkdirSync(job.destination, { recursive: true })
