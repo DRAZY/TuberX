@@ -98,6 +98,8 @@ Install downloads the new version with a progress bar, checks it, and restarts T
 
 If an in-place install fails, TuberX says why, keeps running, and offers the release page.
 
+**Coming from the portable zip of 0.3.16 to 0.3.18 on Windows:** in those versions **Install update** can close TuberX and never bring it back. Nothing is lost: restart Windows, download the new portable zip by hand once, and extract it over the old folder. Settings, history and logs are kept.
+
 **Coming from 0.3.10 or earlier on a Mac:** those builds were signed ad hoc, and macOS will only let an app replace itself with a build signed the same way. Download the new `.dmg` once and drag TuberX to Applications, replacing the old copy (settings, history and logs are kept). Every update after that installs itself.
 
 ## Window

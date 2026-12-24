@@ -18,6 +18,7 @@ import {
   parkedExePath,
   portableAssets,
   verifyReleaseFile,
+  ZIP_APPLY_FILE,
   ZIP_APPLY_SCRIPT,
   ZIP_UPDATE_DIR,
   zipApplyCommandLine,
@@ -351,26 +352,37 @@ async function downloadZip(): Promise<void> {
 }
 
 function applyZipAndRelaunch(dir: string, work: string, extracted: string, backup: string): void {
-  const script = join(work, 'apply.cmd')
   const log = join(work, 'apply.log')
+  const cmdExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
+  let settled = false
+  const failed = (e: Error) => {
+    if (settled) return
+    settled = true
+    pendingRestart = undefined
+    rmSync(work, { recursive: true, force: true })
+    failInPlace(e)
+  }
+  pendingRestart = () => {} // a second click must not start a second script
   try {
-    writeFileSync(script, ZIP_APPLY_SCRIPT)
-    const child = spawn(process.env.ComSpec || join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), [zipApplyCommandLine(script, process.pid, extracted, dir, log, backup)], {
-      detached: true,
+    writeFileSync(join(work, ZIP_APPLY_FILE), ZIP_APPLY_SCRIPT)
+    const launcher = spawn(cmdExe, [zipApplyCommandLine(cmdExe, process.pid, extracted, dir, log, backup)], {
       stdio: 'ignore',
       windowsHide: true,
       windowsVerbatimArguments: true,
       cwd: work,
     })
-    child.unref()
+    launcher.on('error', failed)
+    // Windows ends the launcher together with TuberX, so TuberX stays until the launcher has started the script.
+    launcher.on('exit', (code) => {
+      if (code !== 0) return failed(new Error(`could not start the update script (cmd exited ${code ?? '?'})`))
+      if (settled) return
+      settled = true
+      engineLog('update', `zip: copying ${extracted} over ${dir} once TuberX exits, then relaunching`)
+      app.quit()
+    })
   } catch (e) {
-    pendingRestart = undefined
-    rmSync(work, { recursive: true, force: true })
-    failInPlace(e as Error)
-    return
+    failed(e as Error)
   }
-  engineLog('update', `zip: copying ${extracted} over ${dir} once TuberX exits, then relaunching`)
-  app.quit()
 }
 
 async function fetchOk(url: string): Promise<Response> {
