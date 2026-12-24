@@ -268,6 +268,7 @@ export const ja: MessageTable = {
   'settings.language.system': 'システムの言語',
   'settings.window.title': 'ウィンドウ',
   'settings.window.startMaximized': 'ウィンドウを最大化して起動',
+  'settings.window.compactRows': 'コンパクト表示（1件を1行で表示）',
   'settings.destination.title': '保存先',
   'settings.destination.none': 'フォルダが未選択です',
   'settings.destination.recent': '最近のフォルダ',

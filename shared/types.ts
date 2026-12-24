@@ -235,6 +235,8 @@ export interface Settings {
   /** Bumped when a default changes in a way existing installs should adopt. */
   /** Open the window maximized (not fullscreen). The size it returns to on un-maximize is still remembered. */
   startMaximized: boolean
+  /** One line per download instead of the full row (issue #9). */
+  compactRows: boolean
   settingsVersion: number
 }
 
@@ -274,6 +276,7 @@ export const DEFAULT_SETTINGS: Settings = {
   updateCheckEvery: 'hour',
   language: 'auto',
   startMaximized: false,
+  compactRows: false,
   settingsVersion: 14,
 }
 

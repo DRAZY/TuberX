@@ -268,6 +268,7 @@ export const fr: MessageTable = {
   'settings.language.system': 'Langue du système',
   'settings.window.title': 'Fenêtre',
   'settings.window.startMaximized': 'Démarrer avec la fenêtre agrandie',
+  'settings.window.compactRows': 'Lignes compactes (une ligne par téléchargement)',
   'settings.destination.title': 'Destination',
   'settings.destination.none': 'Aucun dossier choisi pour l’instant',
   'settings.destination.recent': 'Dossiers récents',

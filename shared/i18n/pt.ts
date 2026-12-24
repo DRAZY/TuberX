@@ -268,6 +268,7 @@ export const pt: MessageTable = {
   'settings.language.system': 'Idioma do sistema',
   'settings.window.title': 'Janela',
   'settings.window.startMaximized': 'Iniciar com a janela maximizada',
+  'settings.window.compactRows': 'Linhas compactas (uma linha por download)',
   'settings.destination.title': 'Destino',
   'settings.destination.none': 'Nenhuma pasta escolhida ainda',
   'settings.destination.recent': 'Pastas recentes',

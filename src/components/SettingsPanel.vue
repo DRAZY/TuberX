@@ -135,6 +135,11 @@ function commitProxy(): void {
           :label="t('settings.window.startMaximized')"
           @update:model-value="set('startMaximized', $event)"
         />
+        <Toggle
+          :model-value="store.settings.compactRows"
+          :label="t('settings.window.compactRows')"
+          @update:model-value="set('compactRows', $event)"
+        />
       </section>
 
       <!-- Destination -->
