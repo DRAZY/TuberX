@@ -169,8 +169,18 @@ export function zipOutcome(log: string): ZipOutcome {
   return robocopySucceeded(code(/restore exit (\d+)/)) ? 'restored' : 'incomplete'
 }
 
-/** cmd.exe arguments for ZIP_APPLY_SCRIPT, passed verbatim: /s strips only the outer quote pair. */
-export function zipApplyCommandLine(script: string, pid: number, from: string, to: string, log: string, backup: string): string {
+/** File name of ZIP_APPLY_SCRIPT inside the working folder, which must be the current folder when it is started. */
+export const ZIP_APPLY_FILE = 'apply.cmd'
+
+/**
+ * cmd.exe arguments (passed verbatim) for a launcher that starts ZIP_APPLY_SCRIPT and ends at once.
+ * The script has to outlive TuberX and still have a console. Node's `detached` gives it none: each tool it runs then
+ * gets a console of its own instead of the script's pipes, and `find` waits for typing forever (0.3.16 to 0.3.18 never
+ * came back from an update). So the launcher is an ordinary hidden child, and `start /b` leaves the script behind in
+ * the launcher's hidden console. The script is named relative to the current folder: a command that does not begin with
+ * a quote keeps the quotes around its arguments.
+ */
+export function zipApplyCommandLine(cmdExe: string, pid: number, from: string, to: string, log: string, backup: string): string {
   const q = (s: string) => `"${s.replace(/"/g, '')}"`
-  return `/d /s /c "${q(script)} ${pid} ${q(from)} ${q(to)} ${q(log)} ${q(backup)}"`
+  return `/d /s /c "start "" /b ${q(cmdExe)} /d /c .\\${ZIP_APPLY_FILE} ${pid} ${q(from)} ${q(to)} ${q(log)} ${q(backup)}"`
 }

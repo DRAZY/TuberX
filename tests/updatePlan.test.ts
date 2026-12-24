@@ -140,10 +140,15 @@ describe('portable zip self-update (0.3.16 on)', () => {
     expect(ZIP_APPLY_SCRIPT).not.toMatch(/\/(MIR|PURGE|MOV|MOVE)\b/i) // never deletes from the app folder
     expect(ZIP_APPLY_SCRIPT).toContain('start "" "%~3\\TuberX.exe"')
   })
-  test('the cmd line keeps each path whole inside /s /c quoting', () => {
-    const line = zipApplyCommandLine('D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd', 4242, 'D:\\My Apps\\TuberX\\.tuberx-update\\app', 'D:\\My Apps\\TuberX', 'D:\\a&b %x%\\apply.log', 'D:\\a&b %x%\\old')
-    expect(line).toBe('/d /s /c ""D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd" 4242 "D:\\My Apps\\TuberX\\.tuberx-update\\app" "D:\\My Apps\\TuberX" "D:\\a&b %x%\\apply.log" "D:\\a&b %x%\\old""')
-    expect(zipApplyCommandLine('a"b', 1, 'c', 'd', 'e', 'f')).toBe('/d /s /c ""ab" 1 "c" "d" "e" "f""')
+  test('the launcher starts the script in its own hidden console and keeps each path whole', () => {
+    const line = zipApplyCommandLine('C:\\Windows\\System32\\cmd.exe', 4242, 'D:\\My Apps\\TuberX\\.tuberx-update\\app', 'D:\\My Apps\\TuberX', 'D:\\a&b %x%\\apply.log', 'D:\\a&b %x%\\old')
+    expect(line).toBe('/d /s /c "start "" /b "C:\\Windows\\System32\\cmd.exe" /d /c .\\apply.cmd 4242 "D:\\My Apps\\TuberX\\.tuberx-update\\app" "D:\\My Apps\\TuberX" "D:\\a&b %x%\\apply.log" "D:\\a&b %x%\\old""')
+    expect(zipApplyCommandLine('a"b', 1, 'c', 'd', 'e', 'f')).toBe('/d /s /c "start "" /b "ab" /d /c .\\apply.cmd 1 "c" "d" "e" "f""')
+  })
+  test('the script is never started detached: without a console its pipes and redirections do not reach the tools', async () => {
+    const source = await Bun.file(new URL('../electron/appUpdate.ts', import.meta.url)).text()
+    expect(source).toContain('zipApplyCommandLine(cmdExe')
+    expect(source).not.toContain('detached: true')
   })
   test('a failed copy puts the old files back before TuberX starts, and a TuberX that never closed is not copied over', () => {
     const at = (s: string) => {
@@ -155,7 +160,7 @@ describe('portable zip self-update (0.3.16 on)', () => {
     expect(at('"%~5" "%~3"')).toBeLessThan(at('\r\n:launch'))
     expect(at('\r\n:launch')).toBeLessThan(at('start ""'))
     expect(ZIP_APPLY_SCRIPT).toContain('GEQ 120 goto running')
-    expect(ZIP_APPLY_SCRIPT).not.toContain('timeout.exe') // needs a console; the script has none
+    expect(ZIP_APPLY_SCRIPT).not.toContain('timeout.exe') // quits when its input is not a keyboard
     expect(ZIP_APPLY_SCRIPT).toContain('"%~5" "%~3" /E /R:20') // no /IS: a file still held but unchanged is not a failure
   })
   test('the log says which version the folder holds', () => {
