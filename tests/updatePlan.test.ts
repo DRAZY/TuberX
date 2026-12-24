@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { installMode, isDeveloperIdSigned, isExtractedZip, parkedExePath, portableAssets, robocopySucceeded, verifyReleaseFile, zipApplyCommandLine, RELEASE_DOWNLOAD_PREFIX, UNINSTALLER, ZIP_APPLY_SCRIPT } from '../electron/updatePlan'
+import { installMode, isDeveloperIdSigned, isExtractedZip, parkedExePath, portableAssets, robocopySucceeded, verifyReleaseFile, zipApplyCommandLine, zipOutcome, RELEASE_DOWNLOAD_PREFIX, UNINSTALLER, ZIP_APPLY_SCRIPT } from '../electron/updatePlan'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { toolEntitlements } = require('../scripts/mac-sign.cjs') as { toolEntitlements: (app: string, file: string) => string | null }
 
@@ -141,9 +141,28 @@ describe('portable zip self-update (0.3.16 on)', () => {
     expect(ZIP_APPLY_SCRIPT).toContain('start "" "%~3\\TuberX.exe"')
   })
   test('the cmd line keeps each path whole inside /s /c quoting', () => {
-    const line = zipApplyCommandLine('D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd', 4242, 'D:\\My Apps\\TuberX\\.tuberx-update\\app', 'D:\\My Apps\\TuberX', 'D:\\a&b %x%\\apply.log')
-    expect(line).toBe('/d /s /c ""D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd" 4242 "D:\\My Apps\\TuberX\\.tuberx-update\\app" "D:\\My Apps\\TuberX" "D:\\a&b %x%\\apply.log""')
-    expect(zipApplyCommandLine('a"b', 1, 'c', 'd', 'e')).toBe('/d /s /c ""ab" 1 "c" "d" "e""')
+    const line = zipApplyCommandLine('D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd', 4242, 'D:\\My Apps\\TuberX\\.tuberx-update\\app', 'D:\\My Apps\\TuberX', 'D:\\a&b %x%\\apply.log', 'D:\\a&b %x%\\old')
+    expect(line).toBe('/d /s /c ""D:\\My Apps\\TuberX\\.tuberx-update\\apply.cmd" 4242 "D:\\My Apps\\TuberX\\.tuberx-update\\app" "D:\\My Apps\\TuberX" "D:\\a&b %x%\\apply.log" "D:\\a&b %x%\\old""')
+    expect(zipApplyCommandLine('a"b', 1, 'c', 'd', 'e', 'f')).toBe('/d /s /c ""ab" 1 "c" "d" "e" "f""')
+  })
+  test('a failed copy puts the old files back before TuberX starts, and a TuberX that never closed is not copied over', () => {
+    const at = (s: string) => {
+      const i = ZIP_APPLY_SCRIPT.indexOf(s)
+      expect(i).toBeGreaterThan(-1)
+      return i
+    }
+    expect(at('if %rc% LSS 8 goto launch')).toBeLessThan(at('"%~5" "%~3"'))
+    expect(at('"%~5" "%~3"')).toBeLessThan(at('\r\n:launch'))
+    expect(at('\r\n:launch')).toBeLessThan(at('start ""'))
+    expect(ZIP_APPLY_SCRIPT).toContain('GEQ 120 goto running')
+  })
+  test('the log says which version the folder holds', () => {
+    expect(zipOutcome('robocopy exit 3 after waiting 1 s')).toBe('applied')
+    expect(zipOutcome('robocopy exit 9 after waiting 1 s\r\nrestore exit 1')).toBe('restored')
+    expect(zipOutcome('robocopy exit 9 after waiting 1 s\r\nrestore exit 8')).toBe('incomplete')
+    expect(zipOutcome('robocopy exit 9 after waiting 1 s')).toBe('incomplete') // the restore was cut short
+    expect(zipOutcome('still running after 120 s')).toBe('stillRunning')
+    expect(zipOutcome('')).toBe('incomplete')
   })
   test('robocopy 0-7 finished, 8 and above failed', () => {
     for (const c of [0, 1, 2, 3, 7]) expect(robocopySucceeded(c)).toBe(true)

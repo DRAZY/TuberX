@@ -115,10 +115,12 @@ export const ZIP_UPDATE_DIR = '.tuberx-update'
 
 /**
  * Applies a downloaded portable zip once TuberX has exited. Arguments: %1 TuberX's process id, %2 the extracted
- * new version, %3 the app folder, %4 a log the next start copies into engine.log. Paths arrive as arguments and
+ * new version, %3 the app folder, %4 a log the next start copies into engine.log, %5 copies of the files being
+ * replaced. Paths arrive as arguments and
  * never as script text, so a folder name containing % or & is not read as batch syntax. It waits up to two
  * minutes for the process to go, then robocopy retries any file still held; robocopy adds and overwrites and
- * never deletes anything in the app folder. TuberX is started again whatever the copy reports.
+ * never deletes anything in the app folder. If any file could not be copied, the old files are put back, so the
+ * folder never holds two versions; if TuberX never exits, nothing is copied. TuberX is started again either way.
  */
 export const ZIP_APPLY_SCRIPT = [
   '@echo off',
@@ -128,13 +130,21 @@ export const ZIP_APPLY_SCRIPT = [
   '"%SystemRoot%\\System32\\tasklist.exe" /FI "PID eq %~1" /NH 2>NUL | "%SystemRoot%\\System32\\find.exe" " %~1 " >NUL',
   'if errorlevel 1 goto copy',
   'set /a tries+=1',
-  'if %tries% GEQ 120 goto copy',
+  'if %tries% GEQ 120 goto running',
   '"%SystemRoot%\\System32\\timeout.exe" /t 1 /nobreak >NUL',
   'goto wait',
   ':copy',
   '"%SystemRoot%\\System32\\robocopy.exe" "%~2" "%~3" /E /IS /IT /R:20 /W:1 /NP /NFL /NDL /NJH /NJS >NUL',
   'set rc=%ERRORLEVEL%',
   '>"%~4" echo robocopy exit %rc% after waiting %tries% s',
+  'if %rc% LSS 8 goto launch',
+  '"%SystemRoot%\\System32\\robocopy.exe" "%~5" "%~3" /E /IS /IT /R:20 /W:1 /NP /NFL /NDL /NJH /NJS >NUL',
+  'set rc=%ERRORLEVEL%',
+  '>>"%~4" echo restore exit %rc%',
+  'goto launch',
+  ':running',
+  '>"%~4" echo still running after %tries% s',
+  ':launch',
   'start "" "%~3\\TuberX.exe"',
   'exit /b 0',
   '',
@@ -145,8 +155,20 @@ export function robocopySucceeded(code: number): boolean {
   return Number.isInteger(code) && code >= 0 && code < 8
 }
 
+/**
+ * What the apply script's log says happened: the new version is in, the old one was put back, nothing was
+ * touched because TuberX never closed, or neither version is whole (including a log that cannot be read).
+ */
+export type ZipOutcome = 'applied' | 'restored' | 'stillRunning' | 'incomplete'
+export function zipOutcome(log: string): ZipOutcome {
+  const code = (re: RegExp) => Number(log.match(re)?.[1] ?? NaN)
+  if (/^still running/m.test(log)) return 'stillRunning'
+  if (robocopySucceeded(code(/robocopy exit (\d+)/))) return 'applied'
+  return robocopySucceeded(code(/restore exit (\d+)/)) ? 'restored' : 'incomplete'
+}
+
 /** cmd.exe arguments for ZIP_APPLY_SCRIPT, passed verbatim: /s strips only the outer quote pair. */
-export function zipApplyCommandLine(script: string, pid: number, from: string, to: string, log: string): string {
+export function zipApplyCommandLine(script: string, pid: number, from: string, to: string, log: string, backup: string): string {
   const q = (s: string) => `"${s.replace(/"/g, '')}"`
-  return `/d /s /c "${q(script)} ${pid} ${q(from)} ${q(to)} ${q(log)}"`
+  return `/d /s /c "${q(script)} ${pid} ${q(from)} ${q(to)} ${q(log)} ${q(backup)}"`
 }

@@ -27,3 +27,12 @@ describe('run() idle watchdog', () => {
     expect(res.code).toBe(0)
   }, 20000)
 })
+
+test('a process started after its job was stopped is killed at once', async () => {
+  const ac = new AbortController()
+  ac.abort()
+  const started = Date.now()
+  const res = await run(runtime, ['-e', 'await Bun.sleep(20000)'], { signal: ac.signal }).done
+  expect(res.code).not.toBe(0)
+  expect(Date.now() - started).toBeLessThan(8000)
+}, 30000)

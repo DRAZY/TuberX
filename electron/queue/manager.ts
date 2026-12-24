@@ -13,6 +13,7 @@ import { updateEngine } from '../engine/updater'
 import { tm } from '../i18n'
 import { engineLog } from '../engine/log'
 import { Limiter } from './limiter'
+import { Aborters } from './aborters'
 import { BOT_RETRY_DELAYS_MS, isBotCheckError } from '../engine/botcheck'
 import { isUnavailableError } from '../../shared/unavailable'
 
@@ -32,7 +33,7 @@ const MAX_LOOKUPS = 4
 
 export class QueueManager extends EventEmitter {
   private rows: QueueRow[] = []
-  private aborters = new Map<string, AbortController>()
+  private aborters = new Aborters()
   private botTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private botAttempts = new Map<string, number>()
   /** Rows whose abort means "pause" (keep partials) rather than "stop" (discard them). */
@@ -216,8 +217,7 @@ export class QueueManager extends EventEmitter {
     const row = this.rows.find((r) => r.id === id)
     if (!row) return
     this.clearBotRetry(id)
-    const ac = new AbortController()
-    this.aborters.set(id, ac)
+    const ac = this.aborters.open(id)
     this.update(id, { status: 'fetching', error: undefined, errorKind: undefined, retryAt: undefined, retryAttempt: undefined, retryTotal: undefined })
     let retry = false
     try {
@@ -236,7 +236,7 @@ export class QueueManager extends EventEmitter {
       else if (await this.selfHeal(msg, id)) retry = true
       else this.update(id, { status: 'failed', error: msg, errorKind: isUnavailableError(msg) ? 'unavailable' : undefined })
     } finally {
-      this.aborters.delete(id)
+      this.aborters.close(id, ac)
     }
     if (retry) await this.fetch(id)
   }
@@ -251,7 +251,7 @@ export class QueueManager extends EventEmitter {
       this.clearBotRetry(id)
       this.botAttempts.delete(id)
     }
-    for (const id of ids) this.aborters.get(id)?.abort()
+    for (const id of ids) this.aborters.abort(id)
     this.rows = this.rows.filter((r) => !ids.includes(r.id))
     this.db.deleteRows(ids)
     this.emitChanged()
@@ -320,9 +320,8 @@ export class QueueManager extends EventEmitter {
     const row = this.rows.find((r) => r.id === id)
     if (!row) return
     this.pausing.delete(id)
-    const active = this.aborters.get(id)
-    if (active) active.abort() // runDownload's catch finishes the reset
-    else if (row.status === 'queued' || row.status === 'paused' || row.status === 'cancelled') {
+    if (this.aborters.abort(id)) return // runDownload's catch finishes the reset
+    if (row.status === 'queued' || row.status === 'paused' || row.status === 'cancelled') {
       if (row.media) cleanupPartials(row.media.title, row.destination || this.getSettings().destination)
       this.update(id, { status: 'ready', progress: undefined, error: undefined })
     }
@@ -336,7 +335,7 @@ export class QueueManager extends EventEmitter {
     // Only a transfer can be paused; ffmpeg stages are short and cannot be resumed mid-way.
     if (row.status !== 'downloading' || row.progress?.stage !== 'download') return
     this.pausing.add(id)
-    this.aborters.get(id)?.abort()
+    this.aborters.abort(id)
   }
 
   resume(id: string) {
@@ -420,8 +419,7 @@ export class QueueManager extends EventEmitter {
     }
 
     this.active++
-    const ac = new AbortController()
-    this.aborters.set(row.id, ac)
+    const ac = this.aborters.open(row.id)
     // A resumed row keeps its bar where it paused until the engine reports fresh numbers.
     const seed = row.progress?.stage === 'download' && row.progress.percent > 0 ? { ...row.progress, speed: undefined, eta: undefined } : { stage: 'download' as const, percent: 0 }
     this.update(row.id, { status: 'downloading', progress: seed })
@@ -441,7 +439,8 @@ export class QueueManager extends EventEmitter {
         onProgress: (p) => {
           const r = this.rows.find((x) => x.id === row.id)
           if (process.env.TUBERX_DEBUG) engineLog(row.id, `onProgress row=${r ? 'found' : 'MISSING'} pct=${p.percent}`)
-          if (!r) return
+          // A stream still closing down can report once more; that must not undo Pause or Stop.
+          if (!r || ac.signal.aborted) return
           r.progress = p
           const status: RowStatus = p.stage === 'download' ? 'downloading' : 'converting'
           if (r.status !== status) {
@@ -465,7 +464,7 @@ export class QueueManager extends EventEmitter {
           onLog: (line) => engineLog(row.id, line),
           onProgress: (percent) => {
             const r = this.rows.find((x) => x.id === row.id)
-            if (!r) return
+            if (!r || ac.signal.aborted) return
             r.progress = { stage: 'convert', percent }
             if (r.status !== 'converting') {
               r.status = 'converting'
@@ -514,7 +513,7 @@ export class QueueManager extends EventEmitter {
         this.update(row.id, { status: 'queued', error: undefined, progress: undefined }) // the engine changed underneath; one more go
       } else this.update(row.id, { status: 'failed', error: msg, errorKind: isUnavailableError(msg) ? 'unavailable' : undefined, progress: undefined })
     } finally {
-      this.aborters.delete(row.id)
+      this.aborters.close(row.id, ac)
       this.active--
       this.pump()
       // Nothing running and nothing waiting: the queue has drained. Carries the row that finished it.

@@ -141,7 +141,8 @@ export function run(cmd: string, args: string[], opts: RunOptions = {}): { child
       }, 1000)
     }
     const onAbort = () => kill()
-    opts.signal?.addEventListener('abort', onAbort, { once: true })
+    if (opts.signal?.aborted) onAbort() // stopped between two steps: the event has already been and gone
+    else opts.signal?.addEventListener('abort', onAbort, { once: true })
     child.on('error', (err) => {
       if (settled) return
       settled = true
