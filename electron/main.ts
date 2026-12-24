@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { parseDeepLink } from '../shared/urls'
 import { TuberDb } from './db/database'
 import { checkAllTools, holdToolStartsUntil } from './engine/tools'
-import { removeLegacySingleFileEngine, updateEngine } from './engine/updater'
+import { recoverEngineUpdate, removeLegacySingleFileEngine, updateEngine } from './engine/updater'
 import { registerIpc, send, schedulePowerAction } from './ipc/handlers'
 import { setPotReachable } from './engine/ytdlp'
 import { lookup } from 'node:dns/promises'
@@ -218,6 +218,7 @@ app.whenReady().then(async () => {
     }
   }
   serveMedia()
+  recoverEngineUpdate()
   removeLegacySingleFileEngine()
   db = new TuberDb()
   queue = new QueueManager(db, getSettings)

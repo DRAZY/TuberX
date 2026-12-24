@@ -7,6 +7,7 @@ import { checkTool } from './tools'
 import { sysTool } from './systools'
 import { ENGINE_RELEASE_PREFIX, verifyEngineDownload } from './checksum'
 import { engineLog } from './log'
+import { restoreInterruptedSwap, swapIn } from './swap'
 
 /**
  * Engine self-update: fetch the latest yt-dlp release from GitHub into userData/bin,
@@ -112,10 +113,24 @@ async function runEngineUpdate(log: (m: string) => void): Promise<{ updated: boo
     rmSync(staging, { recursive: true, force: true })
     throw new Error('downloaded yt-dlp failed to run')
   }
-  rmSync(target, { recursive: true, force: true })
-  rmSync(join(dir, `yt-dlp${exe}`), { force: true }) // pre-0.2.7 single-file copy
-  renameSync(staging, target)
+  try {
+    await swapIn(staging, target)
+  } catch (e) {
+    rmSync(staging, { recursive: true, force: true })
+    engineLog('engine', `yt-dlp ${latest.version}: not installed, ${current ?? 'the bundled copy'} stays: ${(e as Error).message}`)
+    throw new Error(`yt-dlp ${latest.version} could not be put in place; the current version still works (${(e as Error).message})`)
+  }
+  if (exe) removeLegacySingleFileEngine() // pre-0.2.7 single-file copy
   return { updated: true, version: probe.stdout.trim() }
+}
+
+/** At launch, before anything uses yt-dlp: finish or undo an engine update that was cut short. */
+export function recoverEngineUpdate(): void {
+  try {
+    if (restoreInterruptedSwap(join(userBinDir(), 'yt-dlp'))) engineLog('engine', 'an interrupted yt-dlp update was undone')
+  } catch (e) {
+    engineLog('engine', `leftover of an earlier yt-dlp update: ${(e as Error).message}`)
+  }
 }
 
 /**
