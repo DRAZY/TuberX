@@ -147,7 +147,7 @@ export const ZIP_APPLY_SCRIPT = [
   ':running',
   '>"%~4" echo still running after %tries% s',
   ':launch',
-  'start "" "%~3\\TuberX.exe"',
+  'start "" /D "%~3" "%~3\\TuberX.exe"', // without /D TuberX would sit in the working folder, which Windows then refuses to delete
   'exit /b 0',
   '',
 ].join('\r\n')

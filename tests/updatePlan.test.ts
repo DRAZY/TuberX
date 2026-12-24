@@ -138,7 +138,7 @@ describe('portable zip self-update (0.3.16 on)', () => {
     for (const tool of ['tasklist.exe', 'find.exe', 'ping.exe', 'robocopy.exe']) expect(ZIP_APPLY_SCRIPT).toContain(`%SystemRoot%\\System32\\${tool}`)
     expect(ZIP_APPLY_SCRIPT).toContain('"%~2" "%~3"')
     expect(ZIP_APPLY_SCRIPT).not.toMatch(/\/(MIR|PURGE|MOV|MOVE)\b/i) // never deletes from the app folder
-    expect(ZIP_APPLY_SCRIPT).toContain('start "" "%~3\\TuberX.exe"')
+    expect(ZIP_APPLY_SCRIPT).toContain('start "" /D "%~3" "%~3\\TuberX.exe"') // started in its own folder, not the one it has to delete
   })
   test('the launcher starts the script in its own hidden console and keeps each path whole', () => {
     const line = zipApplyCommandLine('C:\\Windows\\System32\\cmd.exe', 4242, 'D:\\My Apps\\TuberX\\.tuberx-update\\app', 'D:\\My Apps\\TuberX', 'D:\\a&b %x%\\apply.log', 'D:\\a&b %x%\\old')
