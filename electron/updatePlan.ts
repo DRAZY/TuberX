@@ -121,6 +121,8 @@ export const ZIP_UPDATE_DIR = '.tuberx-update'
  * minutes for the process to go, then robocopy retries any file still held; robocopy adds and overwrites and
  * never deletes anything in the app folder. If any file could not be copied, the old files are put back, so the
  * folder never holds two versions; if TuberX never exits, nothing is copied. TuberX is started again either way.
+ * Putting back skips files that still match their copy (no /IS): the one that was refused is usually still held
+ * and never changed. The wait is a ping because timeout.exe quits at once when it has no console input.
  */
 export const ZIP_APPLY_SCRIPT = [
   '@echo off',
@@ -131,14 +133,14 @@ export const ZIP_APPLY_SCRIPT = [
   'if errorlevel 1 goto copy',
   'set /a tries+=1',
   'if %tries% GEQ 120 goto running',
-  '"%SystemRoot%\\System32\\timeout.exe" /t 1 /nobreak >NUL',
+  '"%SystemRoot%\\System32\\ping.exe" -n 2 127.0.0.1 >NUL',
   'goto wait',
   ':copy',
   '"%SystemRoot%\\System32\\robocopy.exe" "%~2" "%~3" /E /IS /IT /R:20 /W:1 /NP /NFL /NDL /NJH /NJS >NUL',
   'set rc=%ERRORLEVEL%',
   '>"%~4" echo robocopy exit %rc% after waiting %tries% s',
   'if %rc% LSS 8 goto launch',
-  '"%SystemRoot%\\System32\\robocopy.exe" "%~5" "%~3" /E /IS /IT /R:20 /W:1 /NP /NFL /NDL /NJH /NJS >NUL',
+  '"%SystemRoot%\\System32\\robocopy.exe" "%~5" "%~3" /E /R:20 /W:1 /NP /NFL /NDL /NJH /NJS >NUL',
   'set rc=%ERRORLEVEL%',
   '>>"%~4" echo restore exit %rc%',
   'goto launch',

@@ -135,7 +135,7 @@ describe('portable zip self-update (0.3.16 on)', () => {
   test('the apply script takes every path as an argument and uses absolute system tools', () => {
     expect(ZIP_APPLY_SCRIPT).toContain('\r\n')
     expect(ZIP_APPLY_SCRIPT).toContain('DisableDelayedExpansion')
-    for (const tool of ['tasklist.exe', 'find.exe', 'timeout.exe', 'robocopy.exe']) expect(ZIP_APPLY_SCRIPT).toContain(`%SystemRoot%\\System32\\${tool}`)
+    for (const tool of ['tasklist.exe', 'find.exe', 'ping.exe', 'robocopy.exe']) expect(ZIP_APPLY_SCRIPT).toContain(`%SystemRoot%\\System32\\${tool}`)
     expect(ZIP_APPLY_SCRIPT).toContain('"%~2" "%~3"')
     expect(ZIP_APPLY_SCRIPT).not.toMatch(/\/(MIR|PURGE|MOV|MOVE)\b/i) // never deletes from the app folder
     expect(ZIP_APPLY_SCRIPT).toContain('start "" "%~3\\TuberX.exe"')
@@ -155,6 +155,8 @@ describe('portable zip self-update (0.3.16 on)', () => {
     expect(at('"%~5" "%~3"')).toBeLessThan(at('\r\n:launch'))
     expect(at('\r\n:launch')).toBeLessThan(at('start ""'))
     expect(ZIP_APPLY_SCRIPT).toContain('GEQ 120 goto running')
+    expect(ZIP_APPLY_SCRIPT).not.toContain('timeout.exe') // needs a console; the script has none
+    expect(ZIP_APPLY_SCRIPT).toContain('"%~5" "%~3" /E /R:20') // no /IS: a file still held but unchanged is not a failure
   })
   test('the log says which version the folder holds', () => {
     expect(zipOutcome('robocopy exit 3 after waiting 1 s')).toBe('applied')
