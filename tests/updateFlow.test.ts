@@ -56,6 +56,32 @@ test('three releases in one session leave one message, for the newest', async ()
   expect(ui.toasts.map((t) => t.message)).toEqual(['something else', expect.stringContaining('0.3.20')])
 })
 
+test('a clicked update shows one progress bar until it is ready', () => {
+  const ui = useUiStore()
+  const at = (state: 'downloading' | 'ready', progress: number) => ui.showUpdateProgress({ state, current: '0.3.17', latest: '0.3.20', progress })
+  ui.toast('info', 'TuberX 0.3.20 is available', { label: 'Get the update', run() {} }, 'update')
+  at('downloading', 0)
+  at('downloading', 42)
+  expect(ui.toasts).toHaveLength(1)
+  expect(ui.toasts[0]).toMatchObject({ progress: 42, message: expect.stringContaining('42%') })
+  at('downloading', 99) // downloaded; still being checked and unpacked
+  expect(ui.toasts[0].message).toBe('Getting the update ready…')
+  at('ready', 100)
+  expect(ui.toasts).toHaveLength(0)
+})
+
+test('a closed progress bar stays closed for that download and returns for the next', () => {
+  const ui = useUiStore()
+  const at = (state: 'downloading' | 'available', progress?: number) => ui.showUpdateProgress({ state, current: '0.3.17', progress })
+  at('downloading', 10)
+  ui.dismiss(ui.toasts[0].id)
+  at('downloading', 11)
+  expect(ui.toasts).toHaveLength(0)
+  at('available') // failed
+  at('downloading', 0)
+  expect(ui.toasts).toHaveLength(1)
+})
+
 test('restarting into a waiting update takes a newer one that came out meanwhile', async () => {
   setUpdateBusyCheck(() => true) // downloads are running, so the finished update waits for the user
   await installUpdate()

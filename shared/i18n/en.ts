@@ -393,6 +393,7 @@ export const en = {
   'update.install': 'Install update',
   'update.download': 'Get the update',
   'update.downloading': 'Downloading the update… {percent}%',
+  'update.preparing': 'Getting the update ready…',
   'update.ready': 'TuberX {version} is downloaded.',
   'update.restart': 'Restart to install',
   'update.checking': 'Checking…',

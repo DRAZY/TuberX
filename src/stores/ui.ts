@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { t } from '@/lib/i18n'
 import { ref } from 'vue'
-import type { MediaItem, ToastKind } from '@shared/types'
+import { updateProgressText } from '@/lib/update'
+import type { MediaItem, ToastKind, UpdateStatus } from '@shared/types'
 
 export type PanelName = 'none' | 'later' | 'history' | 'subs' | 'settings' | 'multilink' | 'playlist' | 'trim' | 'split' | 'rename'
 
@@ -13,6 +14,8 @@ export interface Toast {
   action?: { label: string; run: () => void }
   /** Only one toast per tag is on screen: a new one takes the place of the last. */
   tag?: string
+  /** 0–100: the toast shows a progress bar and stays until the work ends or the user closes it. */
+  progress?: number
 }
 
 export interface PlaylistPromptState {
@@ -65,6 +68,28 @@ export const useUiStore = defineStore('ui', () => {
     if (!action) timers.set(id, setTimeout(() => dismiss(id), TOAST_MS))
   }
 
+  let updateDownloading = false
+  /**
+   * An app update downloads in the background after its button is clicked: the update message becomes a progress
+   * bar for as long as that takes. Closed by the user, it stays closed; Settings → About shows the same bar.
+   */
+  function showUpdateProgress(s: UpdateStatus): void {
+    const bar = toasts.value.find((x) => x.tag === 'update' && x.progress !== undefined)
+    if (s.state !== 'downloading') {
+      updateDownloading = false
+      if (bar) dismiss(bar.id)
+      return
+    }
+    const progress = s.progress ?? 0
+    const message = updateProgressText(progress)
+    if (bar) Object.assign(bar, { progress, message })
+    else if (!updateDownloading) {
+      for (const old of toasts.value.filter((x) => x.tag === 'update')) dismiss(old.id)
+      toasts.value.push({ id: nextToastId++, kind: 'info', message, tag: 'update', progress })
+    }
+    updateDownloading = true
+  }
+
   /** Row whose finished file the trim view is editing. */
   const trimRowId = ref<string | null>(null)
   function openTrim(rowId: string): void {
@@ -108,9 +133,14 @@ export const useUiStore = defineStore('ui', () => {
   function bind(): () => void {
     if (typeof window === 'undefined' || !window.tuberx) return () => {}
     try {
-      return window.tuberx.on('toast', (p) =>
+      const offStatus = window.tuberx.on('update:status', showUpdateProgress)
+      const offToast = window.tuberx.on('toast', (p) =>
         toast(p.kind, p.message, p.action === 'update' ? { label: t('update.download'), run: () => void window.tuberx.update.install() } : undefined, p.tag),
       )
+      return () => {
+        offStatus()
+        offToast()
+      }
     } catch {
       return () => {}
     }
@@ -127,6 +157,7 @@ export const useUiStore = defineStore('ui', () => {
     openRename,
     panel,
     toasts,
+    showUpdateProgress,
     playlistPrompt,
     dragging,
     open,

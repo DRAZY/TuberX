@@ -372,6 +372,7 @@ export const pt: MessageTable = {
   'update.install': 'Instalar atualização',
   'update.download': 'Obter a atualização',
   'update.downloading': 'Baixando a atualização… {percent}%',
+  'update.preparing': 'Preparando a atualização…',
   'update.ready': 'O TuberX {version} foi baixado.',
   'update.restart': 'Reiniciar para instalar',
   'update.checking': 'Verificando…',

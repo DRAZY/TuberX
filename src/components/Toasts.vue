@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ToastKind } from '@shared/types'
 import Icon from '@/components/Icon.vue'
+import UpdateBar from '@/components/UpdateBar.vue'
 import { useUiStore } from '@/stores/ui'
 import { t } from '@/lib/i18n'
 
@@ -28,7 +29,11 @@ const TONE: Record<ToastKind, string> = {
         class="pointer-events-auto flex max-w-md items-start gap-2 rounded-2xl border bg-tx-panel/95 px-3 py-2 text-[11px] leading-snug shadow-lg backdrop-blur"
         :class="TONE[toast.kind]"
       >
-        <span class="min-w-0 break-words">{{ toast.message }}</span>
+        <div v-if="toast.progress !== undefined" class="w-60">
+          <div class="mb-1.5 tabular-nums">{{ toast.message }}</div>
+          <UpdateBar :percent="toast.progress" />
+        </div>
+        <span v-else class="min-w-0 break-words">{{ toast.message }}</span>
         <button
           v-if="toast.action"
           type="button"

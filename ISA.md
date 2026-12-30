@@ -135,6 +135,7 @@ A Windows user pastes a YouTube, Vimeo, Facebook, Instagram, Dailymotion, SoundC
 | ISC-110 | bun-test | `bun test tests/updateFlow.test.ts`: 0.3.21 comes out while 0.3.20 waits for a restart; no answer from GitHub; two quick clicks | 0.3.21 fetched, 0.3.20 never installed; offline installs the waiting one; one restart | bun test | Decisions 2026-12-30 |
 | ISC-111 | bun-test | `bun test tests/startup.test.ts`; a launch of the dev app | every step in engine.log | bun test + dev app | Decisions 2026-12-30 |
 | ISC-112 | bash | first Dependabot npm-dependency run after the config reaches main | run succeeds | gh run list | Decisions 2026-12-30 |
+| ISC-113 | bun-test | `bun test tests/updateFlow.test.ts`; a packaged build updating to a published release, clicked from the message | bar moves from 0 to 94 % or more, then "Getting the update ready", then the result | bun test + packaged app | Decisions 2026-12-30 |
 
 ## Features
 
@@ -200,6 +201,7 @@ Why: users think in "1080p MP4" and "MP3", and the download must be fast and hon
 - [x] ISC-110: Restarting into an update that has been waiting first looks for a newer release (5 s at most) and installs that one instead; with no answer the waiting one is installed.
 - [x] ISC-111: engine.log says where a slow launch spends its time: process creation, settings, engine files, database, queue and restarted lookups, window, page load, script, interface, first list, when each app process was created, any tool start that held the main thread 100 ms or more in the first minute, and the 10 s fallback (issue #5).
 - [x] ISC-112: Dependabot's weekly run for the app's packages succeeds with the Bun lockfile.
+- [x] ISC-113: From the click on an update until it is installed, waiting for a restart or failed, a progress bar shows in the message and in Settings → About: the percentage while it downloads, "Getting the update ready" while it is checked and unpacked, and "Restarting" while a waiting update looks for a newer one.
 - [ ] ISC-23: An "Apply to all" control sets the chosen format on every row and optionally on new rows.
 - [ ] ISC-24: A failed row stays in the list with the error reason and a working Retry.
 - [ ] ISC-25: The destination picker defaults to `Videos\TuberX` and remembers up to 15 custom folders.
@@ -378,6 +380,7 @@ Why: a downloader lives next to the browser; sending a page with one shortcut an
 - 2026-12-24: 0.3.20 released at Andre's word ("Yeah, go ahead and publish. I'm good with it."), PR #25, carrying ISC-108 (ERR-20261224-161848-0b28). Release gate 20/20 (macOS), Mac app and dmg notarized, nine assets with digests equal to the local files, both live feeds read 0.3.20. The 0.3.20 Windows files were not run on Windows; the portable update code is unchanged from 0.3.19.
 - 2026-12-30: ISC-109 to ISC-112, asked for by Andre ("build 0.3.21 with the notification, startup timing and Dependabot fixes", ERR-20261230-215140-b5bf). Messages: each version sent its own toast, and a toast with a button stays, so three releases left three; they now share a tag. Quitting normally with an update waiting still installs that one, because the installer runs as the app closes and cannot ask first. Startup: GravuTrad's 0.3.18 log (#5, 2026-12-29) has the window at 0.1 to 0.8 s on all ten launches and first paint 6.8 to 21.0 s on five of them. The database and queue load before the window, so they are not the main delay; the new lines time what follows. Measurement only, no startup change. Dependabot: the `npm` updater refuses a repository with only bun.lock; the `bun` ecosystem reads it, and per GitHub's docs gives version updates but no security updates.
 - 2026-12-30: 0.3.21 released at Andre's word ("Let's go ahead and publish. Everything looks good."), PR #26, carrying ISC-109 to ISC-112 (ERR-20261230-215140-b5bf). Release gate 20/20 (macOS), Mac app and dmg notarized, nine assets with digests equal to the local files, both live feeds read 0.3.21.
+- 2026-12-30: ISC-113, asked for by Andre ("One thing you didn't include is a progress bar", ERR-20261230-223801-32e1). The click removed the message and the only progress was a line of text in Settings → About. A new version, 0.3.22, instead of replacing the files of 0.3.21: the updater compares version numbers, so a machine already on 0.3.21 would never be offered the changed build. A bar the user closes stays closed for that download.
 
 ## Learning
 
@@ -483,3 +486,4 @@ Why: a downloader lives next to the browser; sending a page with one shortcut an
 - ISC-111: dev app launch (2026-12-30, macOS): all lines present, first paint +0.7 s, script running +0.7 s. Not yet seen on a slow Windows launch.
 - 0.3.21 build (2026-12-30): release gate 20/20 (macOS), 159 tests, Mac app and dmg notarized and the packaged app launched on an empty data folder with all five tools healthy; Windows Setup and portable zip match their checksums but have not been run on Windows. Not published.
 - ISC-112: first run with the bun ecosystem (2026-12-30, run 52849352707) succeeded and opened PRs #27 to #30; the npm run of 2026-12-28 had failed.
+- ISC-113: signed Mac test copy labelled 0.3.20 with its own bundle id, downloading the real 0.3.21 (2026-12-30): 0, 18, 39, 59, 79, 94 %, "Getting the update ready" for 2 s, then the refusal expected from the changed bundle id, shown in place of the bar. The bar in Settings → About, a successful install after the bar, and Windows were not checked in a running app.

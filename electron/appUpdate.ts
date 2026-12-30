@@ -217,6 +217,8 @@ async function supersedeReady(): Promise<boolean> {
 export async function installUpdate(): Promise<void> {
   if (status.state === 'ready') {
     if (recheck) return // a second click while the first is still asking
+    // The button is gone and the look for a newer version can take seconds, so say what is happening first.
+    send('toast', { kind: 'info', message: tm('update.restarting', { version: status.latest ?? '' }), tag: 'update' })
     recheck = supersedeReady()
     const superseded = await recheck.finally(() => (recheck = undefined))
     if (!superseded) return restartNow()

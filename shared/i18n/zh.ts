@@ -372,6 +372,7 @@ export const zh: MessageTable = {
   'update.install': '安装更新',
   'update.download': '获取更新',
   'update.downloading': '正在下载更新… {percent}%',
+  'update.preparing': '正在准备更新…',
   'update.ready': 'TuberX {version} 已下载。',
   'update.restart': '重启以安装',
   'update.checking': '正在检查…',
