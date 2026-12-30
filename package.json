@@ -20,10 +20,10 @@
     "pot:fetch": "bun scripts/fetch-pot.ts"
   },
   "dependencies": {
-    "electron-store": "^11.0.2",
-    "electron-updater": "^6.6.2",
-    "pinia": "^4.0.3",
-    "vue": "^3.5.18"
+    "electron-store": "^12.0.0",
+    "electron-updater": "^6.8.11",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48"
   },
   "devDependencies": {
     "@types/bun": "^1.4.0",
