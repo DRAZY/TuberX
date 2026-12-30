@@ -372,6 +372,7 @@ export const it: MessageTable = {
   'update.install': 'Installa aggiornamento',
   'update.download': 'Scarica l’aggiornamento',
   'update.downloading': 'Download dell’aggiornamento… {percent}%',
+  'update.preparing': 'Preparazione dell’aggiornamento…',
   'update.ready': 'TuberX {version} è stato scaricato.',
   'update.restart': 'Riavvia per installare',
   'update.checking': 'Controllo…',

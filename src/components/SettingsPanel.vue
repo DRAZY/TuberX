@@ -13,6 +13,8 @@ import { locale, t, tSplit } from '@/lib/i18n'
 import { LOCALES } from '@shared/i18n'
 import { folderName } from '@/lib/paths'
 import { useSettingsStore } from '@/stores/settings'
+import UpdateBar from '@/components/UpdateBar.vue'
+import { updateProgressText } from '@/lib/update'
 import { useUiStore } from '@/stores/ui'
 
 const store = useSettingsStore()
@@ -582,7 +584,10 @@ function commitProxy(): void {
             <span v-else-if="store.appUpdate.manualReason === 'failed'" class="basis-full text-tx-muted">{{ t('update.manual.failed', { error: store.appUpdate.error ?? '' }) }}</span>
           </template>
           <template v-else-if="store.appUpdate.state === 'downloading'">
-            <span class="text-tx-muted">{{ t('update.downloading', { percent: store.appUpdate.progress ?? 0 }) }}</span>
+            <div class="basis-full">
+              <div class="mb-1.5 tabular-nums text-tx-muted">{{ updateProgressText(store.appUpdate.progress ?? 0) }}</div>
+              <UpdateBar :percent="store.appUpdate.progress ?? 0" />
+            </div>
           </template>
           <template v-else-if="store.appUpdate.state === 'ready'">
             <span class="text-tx-text">{{ t('update.ready', { version: store.appUpdate.latest ?? '' }) }}</span>

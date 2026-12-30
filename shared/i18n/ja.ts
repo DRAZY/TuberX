@@ -372,6 +372,7 @@ export const ja: MessageTable = {
   'update.install': 'アップデートをインストール',
   'update.download': 'アップデートを入手',
   'update.downloading': 'アップデートをダウンロード中… {percent}%',
+  'update.preparing': 'アップデートを準備中…',
   'update.ready': 'TuberX {version} をダウンロードしました。',
   'update.restart': '再起動してインストール',
   'update.checking': '確認中…',

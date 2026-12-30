@@ -88,7 +88,7 @@ The Mac app is signed with a Developer ID certificate and notarized by Apple, so
 
 ### Updates
 
-TuberX checks GitHub Releases for a new version 15 seconds after it opens and then every hour (Settings → About lets you pick every six hours, daily, launch only, or never), and again when the machine wakes from sleep. A new build raises a message in the app, marks the Settings icon, and shows under Settings → About; every check is written to the engine log. Nothing installs until you click **Install update**, and the check can be turned off. If an update has been waiting for a restart and a newer one is out by then, TuberX installs the newer one.
+TuberX checks GitHub Releases for a new version 15 seconds after it opens and then every hour (Settings → About lets you pick every six hours, daily, launch only, or never), and again when the machine wakes from sleep. A new build raises a message in the app, marks the Settings icon, and shows under Settings → About; every check is written to the engine log. Nothing installs until you click **Install update**, and the check can be turned off. A progress bar then shows the download until TuberX restarts. If an update has been waiting for a restart and a newer one is out by then, TuberX installs the newer one.
 
 Install downloads the new version with a progress bar, checks it, and restarts TuberX into it. If downloads are running, it waits and offers **Restart to install** instead of interrupting them.
 
