@@ -53,6 +53,7 @@ const api: TuberXApi = {
   },
   app: {
     info: () => invoke('app:info'),
+    started: (times) => invoke('app:started', times),
   },
   update: {
     status: () => invoke('update:status'),

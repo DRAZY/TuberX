@@ -34,7 +34,9 @@ import originalFs from 'original-fs'
  * on the schedule the user picked (hourly by default; every six hours, daily, launch only, or never), again
  * when the machine wakes from sleep past the interval, and a manual one from Settings → About. Every result
  * is pushed to the renderer as `update:status` (About badge, Settings dot) and a new version raises a toast
- * with an action, once per version per session. Every check and install step is written to engine.log.
+ * with an action, once per version per session, in place of the last update message. Restarting into a version
+ * that has been waiting looks for a newer one first, so nobody installs two in a row. Every check and install
+ * step is written to engine.log.
  *
  * Installing (see updatePlan.installMode): "Install" downloads with progress, then restarts into the new
  * version by itself; if downloads are running it waits and offers "Restart to install" instead.
@@ -140,6 +142,16 @@ export function newer(a: string, b: string): boolean {
   return false
 }
 
+interface Release { tag_name: string; html_url: string; published_at: string; body?: string; assets?: ReleaseAsset[] }
+async function fetchLatestRelease(timeoutMs: number): Promise<Release> {
+  const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': `TuberX/${app.getVersion()}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!res.ok) throw new Error(`GitHub ${res.status}`)
+  return (await res.json()) as Release
+}
+
 /** Ask GitHub for the latest release; resolves to the new version or null when current. */
 export async function checkForUpdate(manual = false): Promise<UpdateStatus> {
   if (status.state === 'checking' || status.state === 'downloading' || status.state === 'ready') return status
@@ -147,12 +159,7 @@ export async function checkForUpdate(manual = false): Promise<UpdateStatus> {
   set({ state: 'checking', error: undefined })
   try {
     const mode = await updateInstallMode()
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': `TuberX/${app.getVersion()}` },
-      signal: AbortSignal.timeout(20000),
-    })
-    if (!res.ok) throw new Error(`GitHub ${res.status}`)
-    const rel = (await res.json()) as { tag_name: string; html_url: string; published_at: string; body?: string; assets?: ReleaseAsset[] }
+    const rel = await fetchLatestRelease(20_000)
     const latest = rel.tag_name.replace(/^v/, '')
     const current = process.env.TUBERX_FAKE_VERSION || app.getVersion()
     latestAssets = rel.assets ?? []
@@ -169,7 +176,7 @@ export async function checkForUpdate(manual = false): Promise<UpdateStatus> {
       engineLog('update', `check (${manual ? 'manual' : 'scheduled'}): ${latest} available, running ${current}`)
       if (announced !== latest) {
         announced = latest
-        send('toast', { kind: 'info', message: tm('update.toast', { version: latest }), action: 'update' })
+        send('toast', { kind: 'info', message: tm('update.toast', { version: latest }), action: 'update', tag: 'update' })
       }
     } else {
       set({ state: 'none', latest, checkedAt: Date.now() })
@@ -183,9 +190,37 @@ export async function checkForUpdate(manual = false): Promise<UpdateStatus> {
   return status
 }
 
+let recheck: Promise<boolean> | undefined
+/**
+ * A downloaded update can wait for days while newer ones come out. True when GitHub has a newer version than the
+ * one waiting: it is then the one on offer. No answer within 5 s means the waiting one is installed.
+ */
+async function supersedeReady(): Promise<boolean> {
+  const waiting = status.latest ?? ''
+  try {
+    const rel = await fetchLatestRelease(5000)
+    const latest = rel.tag_name.replace(/^v/, '')
+    if (!newer(latest, waiting)) return false
+    engineLog('update', `${latest} came out while ${waiting} was waiting; installing ${latest} instead`)
+    latestAssets = rel.assets ?? []
+    announced = latest
+    pendingRestart = undefined
+    set({ state: 'available', latest, url: rel.html_url || RELEASE_URL, publishedAt: rel.published_at, notes: rel.body?.slice(0, 2000) })
+    return true
+  } catch (e) {
+    engineLog('update', `could not look for anything newer than ${waiting}: ${(e as Error).message}`)
+    return false
+  }
+}
+
 /** Install button: download and restart into the new version, or open the release page for a manual install. */
 export async function installUpdate(): Promise<void> {
-  if (status.state === 'ready') return restartNow()
+  if (status.state === 'ready') {
+    if (recheck) return // a second click while the first is still asking
+    recheck = supersedeReady()
+    const superseded = await recheck.finally(() => (recheck = undefined))
+    if (!superseded) return restartNow()
+  }
   if (status.state !== 'available') return
   if (!(await canInstallInPlace())) {
     await shell.openExternal(status.url ?? RELEASE_URL)
@@ -209,7 +244,7 @@ function failInPlace(err: Error): void {
   restartWhenReady = false
   engineLog('update', `in-place install failed: ${err.message}`)
   set({ state: 'available', progress: undefined, error: err.message, manualReason: 'failed' })
-  send('toast', { kind: 'warn', message: tm('update.installFailed', { error: err.message }), action: 'update' })
+  send('toast', { kind: 'warn', message: tm('update.installFailed', { error: err.message }), action: 'update', tag: 'update' })
 }
 
 /** The download is complete and verified. */
@@ -217,10 +252,10 @@ function downloaded(version: string): void {
   set({ state: 'ready', latest: version, progress: 100 })
   engineLog('update', `${version} downloaded and verified`)
   if (restartWhenReady && !isBusy()) {
-    send('toast', { kind: 'info', message: tm('update.restarting', { version }) })
+    send('toast', { kind: 'info', message: tm('update.restarting', { version }), tag: 'update' })
     setTimeout(() => restartNow(), 1500)
   } else {
-    send('toast', { kind: 'success', message: tm('update.readyToast', { version }), action: 'update' })
+    send('toast', { kind: 'success', message: tm('update.readyToast', { version }), action: 'update', tag: 'update' })
   }
 }
 

@@ -306,7 +306,8 @@ export interface MainEvents {
   'ui:rename': { rowId: string }
   /** A sleep or shutdown is about to happen; the renderer shows the countdown with a Cancel. `seconds` 0 = cancelled. */
   'power:countdown': { action: 'sleep' | 'shutdown'; seconds: number }
-  'toast': { kind: ToastKind; message: string; action?: 'update' }
+  /** Toasts with the same tag replace each other, so only the latest app-update message is on screen. */
+  'toast': { kind: ToastKind; message: string; action?: 'update'; tag?: 'update' }
 }
 
 /** App-update state pushed to the renderer. */
@@ -334,6 +335,16 @@ export interface UpdateStatus {
 }
 
 /** What the About section shows: the build the user is running and where it comes from. */
+/** When the page reached each startup step (epoch ms, 0 = unknown). */
+export interface StartupTimes {
+  navigation: number
+  html: number
+  script: number
+  mounted: number
+  list: number
+  rows: number
+}
+
 export interface AppInfo {
   name: string
   version: string
@@ -410,6 +421,8 @@ export interface TuberXApi {
   }
   app: {
     info(): Promise<AppInfo>
+    /** Startup timings for engine.log. */
+    started(times: StartupTimes): Promise<void>
   }
   update: {
     status(): Promise<UpdateStatus>
