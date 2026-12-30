@@ -19,6 +19,7 @@ import { PRESET_FORMATS, presetLabel } from '@/lib/formats'
 import { t } from '@/lib/i18n'
 import { folderName } from '@/lib/paths'
 import { guard, listen } from '@/lib/ipc'
+import { reportStartup } from '@/lib/startup'
 import { useQueueStore } from '@/stores/queue'
 import { useSettingsStore } from '@/stores/settings'
 import { useLaterStore } from '@/stores/later'
@@ -223,7 +224,7 @@ onMounted(() => {
     applyFormat.value = settings.settings.defaultFormatId
   })
   void settings.refreshTools()
-  void queue.refresh()
+  void queue.refresh().then(() => reportStartup(queue.count))
 })
 
 onBeforeUnmount(() => {

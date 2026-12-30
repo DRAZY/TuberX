@@ -11,6 +11,8 @@ export interface Toast {
   message: string
   /** A button on the toast; a toast with an action stays until dismissed or acted on. */
   action?: { label: string; run: () => void }
+  /** Only one toast per tag is on screen: a new one takes the place of the last. */
+  tag?: string
 }
 
 export interface PlaylistPromptState {
@@ -55,10 +57,11 @@ export const useUiStore = defineStore('ui', () => {
     toasts.value = toasts.value.filter((t) => t.id !== id)
   }
 
-  function toast(kind: ToastKind, message: string, action?: Toast['action']): void {
+  function toast(kind: ToastKind, message: string, action?: Toast['action'], tag?: string): void {
     if (!message) return
+    if (tag) for (const old of toasts.value.filter((x) => x.tag === tag)) dismiss(old.id)
     const id = nextToastId++
-    toasts.value.push({ id, kind, message, action })
+    toasts.value.push({ id, kind, message, action, tag })
     if (!action) timers.set(id, setTimeout(() => dismiss(id), TOAST_MS))
   }
 
@@ -106,7 +109,7 @@ export const useUiStore = defineStore('ui', () => {
     if (typeof window === 'undefined' || !window.tuberx) return () => {}
     try {
       return window.tuberx.on('toast', (p) =>
-        toast(p.kind, p.message, p.action === 'update' ? { label: t('update.download'), run: () => void window.tuberx.update.install() } : undefined),
+        toast(p.kind, p.message, p.action === 'update' ? { label: t('update.download'), run: () => void window.tuberx.update.install() } : undefined, p.tag),
       )
     } catch {
       return () => {}

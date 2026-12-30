@@ -1,16 +1,11 @@
 import { afterAll, expect, mock, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { data, dropData } from './fixtures/electron'
 import type { Settings } from '../shared/types'
+
+afterAll(dropData)
 
 /** The signal each running download was given: Pause, Stop and Remove work only if they reach it. */
 const signals: AbortSignal[] = []
-const data = mkdtempSync(join(tmpdir(), 'tuberx-queue-')) // logs and settings of the engine modules land here
-afterAll(() => rmSync(data, { recursive: true, force: true }))
-const app = { getPath: () => data, setPath() {}, getName: () => 'TuberX', getVersion: () => '0.0.0', getLocale: () => 'en', getAppPath: () => data, isPackaged: false, on() {} }
-const electron = { app, safeStorage: {}, ipcMain: { on() {} }, shell: {} }
-mock.module('electron', () => ({ ...electron, default: electron }))
 const realYtdlp = await import('../electron/engine/ytdlp') // after the stand-in for electron, which it loads
 mock.module('../electron/engine/ytdlp', () => ({
   ...realYtdlp,

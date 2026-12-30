@@ -24,6 +24,12 @@ export interface RunOptions {
   idleTimeoutMs?: number | (() => number)
 }
 
+let spawnTimed: ((cmd: string, ms: number) => void) | undefined
+/** Report how long the system takes to start each process (a virus scan can hold the app here); undefined stops it. */
+export function onSpawnTimed(fn: typeof spawnTimed): void {
+  spawnTimed = fn
+}
+
 /** Kill a child and everything it spawned (yt-dlp → ffmpeg/aria2c). */
 export function killTree(child: ChildProcess): void {
   if (!child.pid) return
@@ -71,12 +77,14 @@ export function run(cmd: string, args: string[], opts: RunOptions = {}): { child
   // Tools that yt-dlp looks up by name (aria2c, deno, ffmpeg) must be on PATH; prepend our bin dirs.
   const extraPath = (opts.pathPrepend ?? []).filter(Boolean).join(delimiter)
   const PATH = extraPath ? `${extraPath}${delimiter}${process.env.PATH ?? ''}` : process.env.PATH
+  const spawnedAt = Date.now()
   const child = spawn(cmd, args, {
     cwd: opts.cwd,
     shell: false,
     windowsHide: true,
     env: { ...process.env, PATH, Path: PATH, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1', ...opts.env },
   })
+  spawnTimed?.(cmd, Date.now() - spawnedAt)
   let stdout = ''
   let stderr = ''
   let lastActivity = Date.now()

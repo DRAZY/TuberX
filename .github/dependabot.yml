@@ -2,7 +2,8 @@
 # Electron and electron-builder get their own PRs: a Chromium/Node bump goes through the release gate first.
 version: 2
 updates:
-  - package-ecosystem: npm
+  # "bun", not "npm": the npm updater cannot write bun.lock and fails the whole run.
+  - package-ecosystem: bun
     directory: /
     schedule:
       interval: weekly

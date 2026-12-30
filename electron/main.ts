@@ -1,7 +1,7 @@
 import './userData' // must stay the first import: fixes the data folder before any store is constructed
-import { app, BrowserWindow, dialog, Menu, Notification, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, screen, shell } from 'electron'
 import Store from 'electron-store'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
 import { parseDeepLink } from '../shared/urls'
 import { TuberDb } from './db/database'
@@ -16,6 +16,9 @@ import { cleanupPortableUpdate, scheduleUpdateChecks, setUpdateBusyCheck } from 
 import { getSettings } from './settings'
 import { tm } from './i18n'
 import { engineLog, engineLogPath } from './engine/log'
+import { onSpawnTimed } from './engine/run'
+import { pageLine, processLine, stepTimer } from './startup'
+import type { StartupTimes } from '../shared/types'
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL
 // The data folder (dev vs installed vs TUBERX_USER_DATA) is chosen in ./userData, imported first above.
@@ -75,6 +78,11 @@ const windowStore = new Store<{ bounds?: { x: number; y: number; width: number; 
 // ---- startup resilience (issue #5: "click, no reaction" on Windows) ----
 engineLog('app', `launch ${app.getVersion()} electron ${process.versions.electron} ${process.platform}-${process.arch} packaged=${app.isPackaged}`)
 const launchedAt = Date.now()
+{
+  // Time before the line above: the system starting TuberX.exe and Electron loading this file.
+  const created = process.getCreationTime()
+  if (created) engineLog('app', `process created ${((launchedAt - created) / 1000).toFixed(1)} s before launch`)
+}
 const sinceLaunch = () => `+${((Date.now() - launchedAt) / 1000).toFixed(1)} s`
 // For the next slow-start report: a stalled main thread (the window cannot move or answer) shows up as a gap.
 {
@@ -84,8 +92,20 @@ const sinceLaunch = () => `+${((Date.now() - launchedAt) / 1000).toFixed(1)} s`
     if (now - last > 1250) engineLog('app', `main thread stalled ${now - last - 250} ms (${sinceLaunch()})`)
     last = now
   }, 250)
-  setTimeout(() => clearInterval(tick), 60_000)
+  onSpawnTimed((cmd, ms) => {
+    if (ms >= 100) engineLog('app', `starting ${basename(cmd)} held the main thread ${ms} ms (${sinceLaunch()})`)
+  })
+  setTimeout(() => {
+    clearInterval(tick)
+    onSpawnTimed(undefined)
+  }, 60_000)
 }
+// The page reports its own steps once the list is up; only the first window of a session counts as startup.
+ipcMain.handleOnce('app:started', (_e, times: StartupTimes) => {
+  engineLog('app', pageLine(times, launchedAt))
+  engineLog('app', processLine(app.getAppMetrics(), launchedAt))
+  ipcMain.handle('app:started', () => {})
+})
 // A GPU process that died on a previous launch flips this flag; from then on the app renders in software.
 if (windowStore.get('softwareRendering')) {
   app.disableHardwareAcceleration()
@@ -164,7 +184,10 @@ function createWindow() {
   // Tools that must be started wait for the first paint (or 10 s if it never comes).
   holdToolStartsUntil(
     new Promise<void>((resolve) => {
-      const fallback = setTimeout(resolve, 10_000)
+      const fallback = setTimeout(() => {
+        engineLog('app', `no first paint yet; tool checks go ahead (${sinceLaunch()})`)
+        resolve()
+      }, 10_000)
       w.once('ready-to-show', () => {
         engineLog('app', `first paint (${sinceLaunch()})`)
         clearTimeout(fallback)
@@ -209,6 +232,7 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   engineLog('app', `ready (${sinceLaunch()})`)
+  const steps = stepTimer()
   const settings = getSettings()
   if (!existsSync(settings.destination)) {
     try {
@@ -218,10 +242,15 @@ app.whenReady().then(async () => {
     }
   }
   serveMedia()
+  steps.mark('settings and folder')
   recoverEngineUpdate()
   removeLegacySingleFileEngine()
+  steps.mark('engine files')
   db = new TuberDb()
+  steps.mark('database')
   queue = new QueueManager(db, getSettings)
+  const restored = queue.list()
+  steps.mark(`queue (${restored.length} rows, ${restored.filter((r) => r.status === 'fetching').length} lookups restarted)`)
   queue.on('completed', (row) => {
     if (getSettings().notifyOnComplete && Notification.isSupported()) {
       const n = new Notification({ title: tm('notify.downloadComplete'), body: row.media?.title ?? row.url })
@@ -240,6 +269,8 @@ app.whenReady().then(async () => {
   })
   registerIpc(queue, db)
   createWindow()
+  steps.mark('window')
+  engineLog('app', `startup: ${steps.line()}`)
   setUpdateBusyCheck(() => queue?.busy ?? false)
   cleanupPortableUpdate()
   scheduleUpdateChecks()
