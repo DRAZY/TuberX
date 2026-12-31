@@ -401,6 +401,8 @@ Why: a downloader lives next to the browser; sending a page with one shortcut an
 
 ## Verification
 
+- 2026-12-30, dependency updates (Dependabot PRs #27 to #30 combined on 0.3.22): only package.json and bun.lock differ from main; no criterion changes. 161 tests pass, typecheck and locale parity clean, release gate 20/20 on Electron 45.8.3 (macOS). Windows package built, not run on Windows. Mac package: 2 of 4 builds failed because codesign was killed (exit 137, cause unknown; also seen once on a plain file outside any build); a clean build verified and launched with all 5 tools healthy. Not tested: notarization, installing an update.
+
 - ISC-92: reproduced on macOS with yt-dlp, `--windows-filenames` and an unwritable working folder (2026-11-03): new upload Nn4EZ1pOMqg failed with `[Errno 30] Read-only file system: '/tmpyz9_i7qx.tmp'`, passed with `-P temp:`; other new uploads passed both ways, which matches the reporter's "random". A later `-P temp:` overrode an earlier one. Gate 17/17 with the fix. Not yet run on Windows.
 - ISC-93: dev app across restarts (2026-11-03): setting off 875x799, on 1728x1020 (the full work area), off again 875x799.
 - ISC-91: audio language picker on `rc/0.3.13` (2026-11-03): release gate 17/17 with three new language cases, each checking the downloaded stream's language against yt-dlp's info JSON (134+140-12 = fr, 140-2 = zh-Hans, 140-23 = en-US). Driven in the dev app: 25 languages listed on a dubbed video, no picker on a single-language video or on video-only, pick survives a reload, a malformed code is refused. Same video at 360p default and fr produced two files, each refreshed in place on repeat. Classic engine, M4A in German: 140-5, `[de].m4a`. Tested on macOS only.
