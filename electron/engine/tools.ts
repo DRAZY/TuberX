@@ -93,7 +93,7 @@ export function checkAllTools(fresh = false): Promise<ToolStatus[]> {
     for (const name of TOOL_NAMES) tools.push(await checkTool(name, fresh))
     const pot = potDir()
     const ok = !!pot && existsSync(join(pot, 'plugins', 'bgutil-ytdlp-pot-provider.zip')) && existsSync(join(pot, 'server', 'node_modules', 'canvas'))
-    tools.push({ name: 'pot-helper', path: pot ?? '', version: ok ? 'bgutil 1.3.2' : undefined, ok, error: ok ? undefined : tm('tool.notBundled') })
+    tools.push({ name: 'pot-helper', path: pot ?? '', version: ok ? 'bgutil 2.0.2' : undefined, ok, error: ok ? undefined : tm('tool.notBundled') })
     return tools
   })().finally(() => (inFlight = null)))
 }

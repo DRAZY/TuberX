@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, resolve } from 'node:path'
 import { $ } from 'bun'
 
-const VERSION = process.env.BGUTIL_VERSION ?? '1.3.2'
+const VERSION = process.env.BGUTIL_VERSION ?? '2.0.2'
 const CANVAS_VERSION = process.env.CANVAS_VERSION ?? '3.2.3'
 const ROOT = resolve(import.meta.dir, '..')
 const POT = join(ROOT, 'resources', 'pot')
@@ -51,7 +51,7 @@ if (!existsSync(join(server, 'src', 'generate_once.ts'))) {
   // runtime deps only: no eslint/typescript/swc, which carry their own native addons
   writeFileSync(
     join(server, 'package.json'),
-    JSON.stringify({ name: 'tuberx-pot-server', private: true, type: 'module', version: upstream.version, dependencies: upstream.dependencies }, null, 2),
+    JSON.stringify({ name: 'tuberx-pot-server', private: true, type: 'module', version: upstream.version, dependencies: upstream.dependencies, overrides: upstream.overrides }, null, 2),
   )
   // Deno: use the npm-made node_modules as-is, never touch the network or a lockfile at runtime
   writeFileSync(join(server, 'deno.json'), JSON.stringify({ nodeModulesDir: 'manual', lock: false }, null, 2))
